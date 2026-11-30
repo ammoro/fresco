@@ -129,6 +129,7 @@ C    -----------------
 	integer JF,JIN,IAM,J,NLJ,IN,IPUT,IGET,LAP,IF,I,IT
 	integer KN,NSP,L1,IE,NPROJ,NTARG,KINTL,JUMP2
 	integer NICH,MAXXCH,IB,JFT,JFTT,NFL,NR,IR0,IR,IC1,KKP
+	integer NEQ_CC
 	integer IC2,IN1,ICH,KP,KPB,IX,KK,II,NBEST,NSOLI,ITNL,IPARI
 	integer NJDONE,LL,JJ,I0,nbas,CHANSI,JF0,NFD,NEXK
 	integer LAST,J2LAST,J2,KNLAST
@@ -578,7 +579,7 @@ C       IF(TH1.gt.THMIN .or. TH2.gt.THMIN)
 C
 C    COULOMB FUNCTIONS
 C    -----------------
-	DERIV = rterms
+	DERIV = rterms .or. ccsolver.eq.1
 	 
 	 CHL(:,:,:) = 0.
       DO 161 IC=1,NCHAN
@@ -1696,7 +1697,17 @@ C
       ! if(IBLOCK.lt.99) then
       ! if(IEX.lt.NCH.or.FALLOC) then
       ! if(IEX.lt.NCH.or.WOUT.or.ITER>0) then
-      if(FALLOC) then
+      if(ccsolver.eq.1.and.ITER.eq.0.and..not.WOUT) then
+c		Multichannel Log-Derivative method (Johnson 1973):
+         NEQ_CC = NCH
+         if(IEX.gt.0.and.IEX.lt.NCH) NEQ_CC = IEX
+         if(NEQ_CC.lt.NCH) SMAT(NEQ_CC+1:NCH) = (0.0d0,0.0d0)
+      CALL ERWIN_LOGDER(ECM(1,1),ECM(1,2),FORMF,NF,FORMF,CH,REPEAT,
+     X EL,SMAT,LVAL,JVAL,JTARG,LL1,NEQ_CC,N,ECM(1,3),M,MD,TSTD,RENORM,
+     X AL,RERR,ICUTC,CDETR ,LCERW1, LCERW2,CUTOFF,PTYPE,FIM,FIMD,LOCFIL,
+     X CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,CLIST,NCLIST,NFLIST)
+
+      else if(FALLOC) then
 	
       CALL ERWIN(PSI,ECM(1,1),ECM(1,2),IEX,FORMF,NF,FORMF,SRC,CH,
      X EL,SMAT,LVAL,JVAL,JTARG,LL1,NCH,NICH,N,ECM(1,3),M,MD,TSTD,RENORM,

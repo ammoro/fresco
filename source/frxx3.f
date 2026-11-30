@@ -2611,3 +2611,201 @@ c Recalculate FI(:,:)
       end subroutine        
 
 
+      SUBROUTINE ERWIN_LOGDER(ECM,COEF,FORMF,NF,FORMFR,CH,REPEAT,
+     $  EL,SMAT,L,JVAL,CORESP,LL1,NEQS,N,H,M,MD,SCL,RENORM,
+     $  AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,PTYPE,FIM,FIMD,LOCFIL,
+     $  CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,CLIST,NCLIST,NFLIST)
+      use io
+      use factorials
+      use parameters
+      use drier
+      use searchpar, only: final
+      IMPLICIT REAL*8(A-H,O-Z)
+
+      COMPLEX*16 FIMD(MAXB,MAXCH),FIM(MAXB,MAXCH)
+      COMPLEX*16 CH(2,MAXCH),SMAT(MAXCH),ONEC,CZ,CI,C,F8,SE
+      COMPLEX*16 FORMF(MAXM,NF),FORMFR(NF),CLIST(MAXCH,MAXCH,MCLIST)
+      REAL*8 COEF(MAXCH),JVAL(MAXCH),CORESP(MAXCH)
+      REAL*8 ECM(MAXCH),H(MAXCH),LL1(MAXCH)
+      REAL*8 CFMAT(MAXCH,MAXCH,2),CGMAT(MAXCH,MAXCH,2),CRCRAT(MAXCH)
+      INTEGER EL,L(MAXCH),CUTOFF,SHOW
+      INTEGER CUTVAL(MAXCH),NFLIST(MAXCH,MAXCH,MCLIST)
+      INTEGER NCLIST(MAXCH,MAXCH),PTYPE(8,NF)
+      LOGICAL SING,SHSMAT,SMATEL,FCWFN,FJSWTCH,REPEAT,LOCFIL
+
+      COMPLEX*16 Z(NEQS,NEQS), H2V(NEQS,NEQS), U(NEQS,NEQS)
+      COMPLEX*16 AMAT(NEQS,NEQS), BMAT(NEQS,NEQS)
+      COMPLEX*16 YMAT(NEQS,NEQS)
+      INTEGER IPIV(NEQS), INFO, NSTEP, n, I, K, J, NC, JF
+      REAL*8 RI2, H2C_K, WN, RAD
+
+      CZ = (0.0d0, 0.0d0)
+      CI = (0.0d0, 1.0d0)
+      ONEC = (1.0d0, 0.0d0)
+      RAD = 45.0d0 / ATAN(1.0d0)
+
+      NSTEP = M - 1
+
+      ! Initialize Z_0 = 10^20 * I at origin (x=0)
+      Z(:, :) = CZ
+      DO K = 1, NEQS
+         Z(K, K) = DCMPLX(1.0d20, 0.0d0)
+         SMAT(K) = CZ
+      ENDDO
+
+      IF (LOCFIL) REWIND 19
+
+      ! Radial propagation from step n=1 (I=2, r=h) to n=NSTEP (I=M, r=R_match)
+      DO 100 I = 2, M
+         n = I - 1
+         RI2 = 1.0d0 / DBLE(I - 1)**2
+         IF (LOCFIL) READ(19) FORMFR
+
+         ! Diagonal terms
+         DO K = 1, NEQS
+            C = CZ
+            IF (LOCFIL) THEN
+               DO NC = 1, NCLIST(K, K)
+                  JF = NFLIST(K, K, NC)
+                  IF (mod(PTYPE(6, JF), 2) .EQ. 0)
+     &               C = C + CLIST(K, K, NC) * FORMFR(JF)
+               ENDDO
+            ELSE
+               DO NC = 1, NCLIST(K, K)
+                  JF = NFLIST(K, K, NC)
+                  IF (mod(PTYPE(6, JF), 2) .EQ. 0)
+     &               C = C + CLIST(K, K, NC) * FORMF(I, JF)
+               ENDDO
+            ENDIF
+            H2C_K = H(K)**2 / COEF(K)
+            H2V(K, K) = -LL1(K)*RI2 + (-ECM(K) + C) * H2C_K
+         ENDDO
+
+         ! Off-diagonal couplings
+         DO K = 1, NEQS
+            DO J = 1, NEQS
+               IF (K .EQ. J) CYCLE
+               C = CZ
+               IF (I .GE. IC) THEN
+                  IF (LOCFIL) THEN
+                     DO NC = 1, NCLIST(K, J)
+                        JF = NFLIST(K, J, NC)
+                        IF (mod(PTYPE(6, JF), 2) .EQ. 0)
+     &                     C = C + CLIST(K, J, NC) * FORMFR(JF)
+                     ENDDO
+                  ELSE
+                     DO NC = 1, NCLIST(K, J)
+                        JF = NFLIST(K, J, NC)
+                        IF (mod(PTYPE(6, JF), 2) .EQ. 0)
+     &                     C = C + CLIST(K, J, NC) * FORMF(I, JF)
+                     ENDDO
+                  ENDIF
+               ENDIF
+               H2C_K = H(K)**2 / COEF(K)
+               H2V(K, J) = C * H2C_K
+            ENDDO
+         ENDDO
+
+         ! Compute U and Simpson weight WN
+         IF (mod(n, 2) .EQ. 1) THEN
+            WN = 4.0d0
+            AMAT(:, :) = (1.0d0 / 6.0d0) * H2V(:, :)
+            DO K = 1, NEQS
+               AMAT(K, K) = AMAT(K, K) + ONEC
+            ENDDO
+            U(:, :) = H2V(:, :)
+            CALL ZGETRF(NEQS, NEQS, AMAT, NEQS, IPIV, INFO)
+            IF (INFO .NE. 0) THEN
+               WRITE(KO,*) 'ERWIN_LOGDER: ZGETRF error in U, n=', n
+               CALL ABEND(1)
+            ENDIF
+            CALL ZGETRS('N', NEQS, NEQS, AMAT, NEQS, IPIV,
+     X                  U, NEQS, INFO)
+         ELSE
+            IF (n .EQ. NSTEP) THEN
+               WN = 1.0d0
+            ELSE
+               WN = 2.0d0
+            ENDIF
+            U(:, :) = H2V(:, :)
+         ENDIF
+
+         ! Update Z_n = (I + Z_{n-1})^-1 Z_{n-1} - (WN / 3) * U
+         AMAT(:, :) = Z(:, :)
+         DO K = 1, NEQS
+            AMAT(K, K) = AMAT(K, K) + ONEC
+         ENDDO
+         BMAT(:, :) = CZ
+         DO K = 1, NEQS
+            BMAT(K, K) = ONEC
+         ENDDO
+         CALL ZGETRF(NEQS, NEQS, AMAT, NEQS, IPIV, INFO)
+         IF (INFO .NE. 0) THEN
+            WRITE(KO,*) 'ERWIN_LOGDER: ZGETRF error in I+Z, n=', n
+            CALL ABEND(2)
+         ENDIF
+         CALL ZGETRS('N', NEQS, NEQS, AMAT, NEQS, IPIV,
+     X               BMAT, NEQS, INFO)
+
+         DO J = 1, NEQS
+            DO K = 1, NEQS
+               IF (K .EQ. J) THEN
+                  Z(K, J) = ONEC - BMAT(K, J) - (WN / 3.0d0) * U(K, J)
+               ELSE
+                  Z(K, J) = - BMAT(K, J) - (WN / 3.0d0) * U(K, J)
+               ENDIF
+            ENDDO
+         ENDDO
+
+ 100  CONTINUE
+
+      ! Logarithmic derivative at R_match = (M-1)*h:
+      YMAT(:, :) = Z(:, :) / H(1)
+
+      ! S-matrix matching at R_match:
+      DO J = 1, NEQS
+         DO K = 1, NEQS
+            AMAT(K, J) = YMAT(K, J) * CH(1, J)
+            IF (K .EQ. J) AMAT(K, J) = AMAT(K, J) - CH(2, J)
+         ENDDO
+      ENDDO
+
+      DO K = 1, NEQS
+         BMAT(K, 1) = - YMAT(K, EL) * CONJG(CH(1, EL))
+         IF (K .EQ. EL) BMAT(K, 1) = BMAT(K, 1) + CONJG(CH(2, EL))
+      ENDDO
+
+      CALL ZGETRF(NEQS, NEQS, AMAT, NEQS, IPIV, INFO)
+      IF (INFO .NE. 0) THEN
+         WRITE(KO,*) 'ERWIN_LOGDER: ZGETRF error at matching'
+         CALL ABEND(3)
+      ENDIF
+      CALL ZGETRS('N', NEQS, 1, AMAT, NEQS, IPIV, BMAT, NEQS, INFO)
+
+      DO K = 1, NEQS
+         SMAT(K) = BMAT(K, 1)
+      ENDDO
+
+      DO 200 K = 1, NEQS
+         IF ((SHSMAT .OR. (K .EQ. EL .AND. SMATEL)) .AND. final) THEN
+            WRITE(KO, 190) K, SMAT(K), L(K), JVAL(K), CORESP(K), L(EL)
+         ENDIF
+         IF (K .EQ. EL .AND. SMATEL .AND. ABS(SMAT(K)) .GT. 1.0D-6
+     &       .AND. final) THEN
+            SE = LOG(SMAT(EL))
+            WRITE(KO, 195) K, SE*(0.0D0,-0.5D0)*RAD, L(K), JVAL(K)
+            WRITE(45, 196) ECM(EL), SE*(0.0D0,-0.5D0)*RAD, L(K), JVAL(K)
+            written(45) = .true.
+         ENDIF
+ 200  CONTINUE
+ 190  FORMAT('   S-matrix',I5,' = ',2F10.5,' for L=',I5,', J=',F7.1,
+     &       ' channel on core I =',F6.1,' from L=',I5,
+     &       ' [Log-Deriv]')
+ 195  FORMAT(' Elastic phase shift ',I3,' = ',2F8.3,
+     &       ' deg. for the L =',I5,', J =',F7.1,' channel.')
+ 196  FORMAT(F10.3, 2F9.3, ' for LJin =', I6, F6.1)
+
+      RETURN
+      END
+
+****DISPX**************************************************************

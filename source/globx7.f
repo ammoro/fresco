@@ -85,7 +85,7 @@
      X   thmin,thmax,thinc,cutl,cutr,cutc,ips,jbord(8),elab(5),jleast
  	integer nearfa,jump(7,3),koords,kqmax,pp,isocen,nnn,ngail,
      X		it0,iter,iblock,pade,mtmin,nlab(4),m,md,lmax,meigs,
-     X		pel,exl,lin,lab,lex,nrbases,nrbmin,pcon,mrm,plane
+     X		pel,exl,lin,lab,lex,nrbases,nrbmin,pcon,mrm,plane,ccsolver
 	logical fatal,nosol,fcwfn,pralpha,symm,locfil,mcalls,rterms,
      x		allpart,cxwf,ccbins,nn2wf,sumccbins,sumkql,bes
 	real*8 rin,ebeta(2),rmatr,smallchan,smallcoup,gailacc,weak

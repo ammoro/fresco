@@ -87,7 +87,7 @@
      X	fexch,ignore,trnl,adjq,fail,given,parall,haso(ma),foldso,cdc,
      x  complexbins
 	namelist/fresco/hcm,rmatch,rintp,hnl,rnl,centre,hnn,
-     X   hort,rmort, ! AMM
+     X   hort,rmort,ccsolver, ! AMM / Log-Derivative
      X   rnn,rmin,rsp, rasym,accrcy,switch,ajswtch, sinjmax,plane,
 !@     X   gailitis,gailacc,
      X   jtmin,jtmax,absend,dry,rela,nearfa,jump,jbord,pset,jset,jleast,
@@ -175,7 +175,7 @@
 !@	call defaults(TMP,MASFIL,gailitis)
 	call defaults(TMP,MASFIL)
 	jump(:) = 0 ; jbord(:) = 0
-      rmort=0
+      rmort=0 ; ccsolver=0 ! AMM / Log-Derivative
 	if(nml) then
 	 ios=0
          if(trnl) then
@@ -196,7 +196,7 @@
 	if(.not.nml) then
 		hcm=0;rmatch=0;rintp=0;hnl=0;
 		rnl=0;centre=0;hnn=0;rnn=0;rmin=0;rsp=0;
-            hort=0; rmort=0; 
+            hort=0; rmort=0; ccsolver=0 ! AMM / Log-Derivative
         read(line,1010,iostat=ios,err=10101) hcm,rmatch,rintp,hnl,
      x                            rnl,centre,hnn,rnn,rmin,rsp
 	go to 10109
@@ -410,9 +410,17 @@
         call readvars(nparameters,koe,rterms)
 
 	dk = 0d0
-      if(.not.nml) read(ki,1070)
+      if(.not.nml) then
+         line = ' '
+         read(ki,'(a)') line
+         read(line,1070)
      x     ips,it0,iter,iblock,pade,iso,nnu,maxl,minl,mtmin,
      X     epc,erange,dk,inh,plane,smallchan,smallcoup,initwf
+         if(len_trim(line).gt.80) read(line(81:),*,iostat=ios) ccsolver
+      endif
+      if(ccsolver.eq.1) write(koe,*)
+     X  ' Coupled equations solved using Log-Derivative method'//
+     X  ' (Johnson 1973) [ccsolver=1]'
  1070 format(f6.4,i2,i4,2i2,a1,i3,2i4,i2,f6.2,2f8.4,2i2,2f8.6,4x,i4)
 !      write(koe,1070) ips,it0,iter,
 !     x     iblock,pade,iso,nnu,maxl,minl,mtmin,epc,erange,dk,inh,plane
