@@ -1,0 +1,203 @@
+d+ 208Pb at E=6 MeV (CDCC) s+p+d waves                                          
+NAMELIST
+ &Fresco   hcm= 0.100 rmatch= 150.000 rintp=  0.20 rsp= 100.0 ccsolver=1
+
+     jtmin=   0.0 jtmax=    100.0 absend=   -0.1000 pset= 0
+     thmin= 10.00 thmax= 180.00 thinc=  1.00  cutl=  0.00 cutr= -8.00 cutc=  0.00
+     
+     ips= 0.025   iblock= 99 pade=1 nnu= 24
+
+     smallchan= 0  smallcoup= 0
+     chans= 1 listcc= 0 treneg= 0 cdetr= 0 smats= 2 xstabl= 1
+     waves= 0 lampl= 0 veff= 0 kfus= 0 wdisk= 0 nlpl= 0 melfil= 0 cdcc= 0 rela='  '
+     elab=     6.0000    pel=1 exl=1 lab=1 lin=1 lex=1 /
+
+ &Partition namep='d       ' massp=  2.0141 zp=  1 nex= 19 pwf=F                
+            namet='208Pb   ' masst=207.9767 zt= 82 qval=  2.2270/               
+ &States jp= 0.0 ptyp= 1 ep=  0.0000  cpot=  1                                  
+         jt= 0.0 ptyt= 1 et=  0.0000/                                           
+ &States jp= 0.0 ptyp= 1 ep=  2.3694  cpot=  1                                  
+         copyt= 1/                                                              
+ &States jp= 0.0 ptyp= 1 ep=  2.8143  cpot=  1                                  
+         copyt= 1/                                                              
+ &States jp= 0.0 ptyp= 1 ep=  3.6193  cpot=  1                                  
+         copyt= 1/                                                              
+ &States jp= 0.0 ptyp= 1 ep=  4.7843  cpot=  1                                  
+         copyt= 1/                                                              
+ &States jp= 0.0 ptyp= 1 ep=  6.3093  cpot=  1                                  
+         copyt= 1/                                                              
+ &States jp= 0.0 ptyp= 1 ep=  8.1944  cpot=  1                                  
+         copyt= 1/                                                              
+ &States jp= 1.0 ptyp=-1 ep=  2.3694  cpot=  1                                  
+         copyt= 1/                                                              
+ &States jp= 1.0 ptyp=-1 ep=  2.8143  cpot=  1                                  
+         copyt= 1/                                                              
+ &States jp= 1.0 ptyp=-1 ep=  3.6193  cpot=  1                                  
+         copyt= 1/                                                              
+ &States jp= 1.0 ptyp=-1 ep=  4.7843  cpot=  1                                  
+         copyt= 1/                                                              
+ &States jp= 1.0 ptyp=-1 ep=  6.3093  cpot=  1                                  
+         copyt= 1/                                                              
+ &States jp= 1.0 ptyp=-1 ep=  8.1944  cpot=  1                                  
+         copyt= 1/                                                              
+ &States jp= 2.0 ptyp= 1 ep=  2.3694  cpot=  1                                  
+         copyt= 1/                                                              
+ &States jp= 2.0 ptyp= 1 ep=  2.8143  cpot=  1                                  
+         copyt= 1/                                                              
+ &States jp= 2.0 ptyp= 1 ep=  3.6193  cpot=  1                                  
+         copyt= 1/                                                              
+ &States jp= 2.0 ptyp= 1 ep=  4.7843  cpot=  1                                  
+         copyt= 1/                                                              
+ &States jp= 2.0 ptyp= 1 ep=  6.3093  cpot=  1                                  
+         copyt= 1/                                                              
+ &States jp= 2.0 ptyp= 1 ep=  8.1944  cpot=  1                                  
+         copyt= 1/     
+                                                         
+ &Partition namep='p       ' massp=  1.0078 zp=  1 nex=  3 pwf=F                
+            namet='209Pb   ' masst=209.0000 zt= 82 qval=  3.9370/               
+ &States jp= 0.0 ptyp= 1 ep=  0.0000  cpot=  6                                  
+         jt= 4.0 ptyt= 1 et=  0.0000                                            
+ /                                                                              
+ &States jp= 0.0 ptyp= 0 ep=  0.0000  cpot=  6                                  
+         jt= 0.0 ptyt= 1 et=  2.9370                                            
+         copyp= 1/                                                              
+ &States jp= 0.0 ptyp= 0 ep=  0.0000  cpot=  6                                  
+         jt= 2.0 ptyt= 1 et=  1.9580                                            
+         copyp= 1/                                             
+ &Partition /   ! END OF DEFINING PARTITIONS                                    
+                                                                                
+ &Pot kp= 1 type= 0 shape= 0 nosub=F itt=F                                      
+      p(1:3)=  208.0000   0.0000   1.3000 /                                     
+                                                                                
+ &Pot kp= 3 type= 0 shape= 0 nosub=F itt=F                                      
+      p(1:3)=  208.0000   0.0000   1.2350 /                                     
+ &Pot kp= 3 type= 1 shape= 0 nosub=F itt=F                                      
+      p(1:7)=   46.7300   1.2350   0.6470   0.1600   1.2350   0.6470   0.0000 / 
+ &Pot kp= 3 type= 2 shape= 0 nosub=F itt=F                                      
+      p(1:7)=    0.0000   0.0000   0.0000   4.2100   1.2480   0.5100   0.0000 / 
+                                                                                
+ &Pot kp= 2 type= 0 shape= 0 nosub=F itt=F                                      
+      p(1:3)=  208.0000   0.0000   1.2196 /                                     
+ &Pot kp= 2 type= 1 shape= 0 nosub=F itt=F                                      
+      p(1:7)=   63.3800   1.2350   0.6470   0.1700   1.2350   0.6470   0.0000 / 
+ &Pot kp= 2 type= 2 shape= 0 nosub=F itt=F                                      
+      p(1:7)=    0.0000   0.0000   0.0000   6.2900   1.2480   0.6270   0.0000 / 
+                                                                                
+ &Pot kp= 4 type= 0 shape= 0 nosub=F itt=F                                      
+      p(1:3)=    1.0000   0.0000   0.0000 /                                     
+ &Pot kp= 4 type= 1 shape= 2 nosub=F itt=F                                      
+      p(1:3)=   72.1500   0.0000   1.4840 /                                     
+                                                                                
+ &Pot kp= 6 type= 0 shape= 0 nosub=F itt=F                                      
+      p(1:3)=    0.0000 209.0000   1.1460 /                                     
+ &Pot kp= 6 type= 1 shape= 0 nosub=F itt=F                                      
+      p(1:7)=   63.3800   1.2350   0.6470   0.1700   1.2350   0.6470   0.0000 / 
+ &Pot kp= 6 type= 2 shape= 0 nosub=F itt=F                                      
+      p(1:7)=    0.0000   0.0000   0.0000   6.2900   1.2480   0.6270   0.0000 / 
+                                                                                
+ &Pot kp= 8 type= 0 shape= 0 nosub=F itt=F                                      
+      p(1:3)=  208.0000   0.0000   1.2500 /                                     
+ &Pot kp= 8 type= 1 shape= 0 nosub=F itt=F                                      
+      p(1:3)=   57.0869   1.2500   0.6500 /                                     
+                                                                                
+ &Pot /   ! END OF DEFINING POTENTIALS                                          
+                                                                                
+ &Overlap kn1=   1 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 1 l= 0 lmax=0 sn=0.0 j= 0.0 nam=1 ampl=  1.0000            
+    kbpot= 4 be=  2.2270 isc= 1 ipc=0 /                                         
+ &Overlap kn1=   2 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 0 l= 0 lmax=0 sn=0.0 j= 0.0 nam=1 ampl=  1.0000            
+          kbpot= 4 be= -0.1424 isc= 2 ipc=2 nk= 200 er= -0.2649 /               
+ &Overlap kn1=   3 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 0 l= 0 lmax=0 sn=0.0 j= 0.0 nam=1 ampl=  1.0000            
+          kbpot= 4 be= -0.5873 isc= 2 ipc=2 nk= 200 er= -0.6249 /               
+ &Overlap kn1=   4 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 0 l= 0 lmax=0 sn=0.0 j= 0.0 nam=1 ampl=  1.0000            
+          kbpot= 4 be= -1.3923 isc= 2 ipc=2 nk= 200 er= -0.9850 /               
+ &Overlap kn1=   5 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 0 l= 0 lmax=0 sn=0.0 j= 0.0 nam=1 ampl=  1.0000            
+          kbpot= 4 be= -2.5573 isc= 2 ipc=2 nk= 200 er= -1.3450 /               
+ &Overlap kn1=   6 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 0 l= 0 lmax=0 sn=0.0 j= 0.0 nam=1 ampl=  1.0000            
+          kbpot= 4 be= -4.0823 isc= 2 ipc=2 nk= 200 er= -1.7051 /               
+ &Overlap kn1=   7 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 0 l= 0 lmax=0 sn=0.0 j= 0.0 nam=1 ampl=  1.0000            
+          kbpot= 4 be= -5.9674 isc= 2 ipc=2 nk= 200 er= -2.0651 /               
+ &Overlap kn1=   8 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 0 l= 1 lmax=0 sn=0.0 j= 1.0 nam=1 ampl=  1.0000            
+          kbpot= 4 be= -0.1424 isc= 2 ipc=2 nk= 200 er= -0.2649 /               
+ &Overlap kn1=   9 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 0 l= 1 lmax=0 sn=0.0 j= 1.0 nam=1 ampl=  1.0000            
+          kbpot= 4 be= -0.5873 isc= 2 ipc=2 nk= 200 er= -0.6249 /               
+ &Overlap kn1=  10 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 0 l= 1 lmax=0 sn=0.0 j= 1.0 nam=1 ampl=  1.0000            
+          kbpot= 4 be= -1.3923 isc= 2 ipc=2 nk= 200 er= -0.9850 /               
+ &Overlap kn1=  11 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 0 l= 1 lmax=0 sn=0.0 j= 1.0 nam=1 ampl=  1.0000            
+          kbpot= 4 be= -2.5573 isc= 2 ipc=2 nk= 200 er= -1.3450 /               
+ &Overlap kn1=  12 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 0 l= 1 lmax=0 sn=0.0 j= 1.0 nam=1 ampl=  1.0000            
+          kbpot= 4 be= -4.0823 isc= 2 ipc=2 nk= 200 er= -1.7051 /               
+ &Overlap kn1=  13 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 0 l= 1 lmax=0 sn=0.0 j= 1.0 nam=1 ampl=  1.0000            
+          kbpot= 4 be= -5.9674 isc= 2 ipc=2 nk= 200 er= -2.0651 /               
+ &Overlap kn1=  14 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 0 l= 2 lmax=0 sn=0.0 j= 2.0 nam=1 ampl=  1.0000            
+          kbpot= 4 be= -0.1424 isc= 2 ipc=2 nk= 200 er= -0.2649 /               
+ &Overlap kn1=  15 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 0 l= 2 lmax=0 sn=0.0 j= 2.0 nam=1 ampl=  1.0000            
+          kbpot= 4 be= -0.5873 isc= 2 ipc=2 nk= 200 er= -0.6249 /               
+ &Overlap kn1=  16 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 0 l= 2 lmax=0 sn=0.0 j= 2.0 nam=1 ampl=  1.0000            
+          kbpot= 4 be= -1.3923 isc= 2 ipc=2 nk= 200 er= -0.9850 /               
+ &Overlap kn1=  17 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 0 l= 2 lmax=0 sn=0.0 j= 2.0 nam=1 ampl=  1.0000            
+          kbpot= 4 be= -2.5573 isc= 2 ipc=2 nk= 200 er= -1.3450 /               
+ &Overlap kn1=  18 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 0 l= 2 lmax=0 sn=0.0 j= 2.0 nam=1 ampl=  1.0000            
+          kbpot= 4 be= -4.0823 isc= 2 ipc=2 nk= 200 er= -1.7051 /               
+ &Overlap kn1=  19 kn2=   0 ic1=1 ic2=2 in= 1 ia=0 ib=  0 dm=  0.0000           
+          kind=0 nn= 0 l= 2 lmax=0 sn=0.0 j= 2.0 nam=1 ampl=  1.0000            
+          kbpot= 4 be= -5.9674 isc= 2 ipc=2 nk= 200 er= -2.0651 /   
+
+ &Overlap kn1=  50 kn2=   0 ic1=1 ic2=2 in= 2                                   
+          kind=0 nn= 2 l= 4 lmax=0 sn=0.0 j= 4.0 nam=1 ampl=  1.0000            
+          kbpot= 8 be=   1.0000 isc= 1 ipc= 2 dm=  1.008600 nfl=  0 /  
+ &Overlap kn1=  51 kn2=   0 ic1=1 ic2=2 in= 2                                   
+          kind=0 nn= 4 l= 0 lmax=0 sn=0.0 j= 0.0 nam=1 ampl=  1.0000            
+          kbpot= 8 be=   1.0000 isc= 1 ipc= 2 dm=  1.008600 nfl=  0 /           
+ &Overlap kn1=  52 kn2=   0 ic1=1 ic2=2 in= 2                                   
+          kind=0 nn= 2 l= 2 lmax=0 sn=0.0 j= 2.0 nam=1 ampl=  1.0000            
+          kbpot= 8 be=   1.9790 isc= 1 ipc= 2 dm=  1.008600 nfl=  0 / 
+            
+ &Overlap /   ! END OF DEFINING OVERLAPS                                        
+                                                                                
+ &Coupling icto= 1 icfrom= 2 kind=3 ip1= 4 ip2= 0 ip3= 0                        
+   p1=    2.0000 p2=  3.0000 /                                                  
+   &Cfp  in= 1 ib=  1 ia=  1 kn=   1  a=  1.0000     /                          
+   &Cfp  in= 1 ib=  2 ia=  1 kn=   2  a=  1.0000     /                          
+   &Cfp  in= 1 ib=  3 ia=  1 kn=   3  a=  1.0000     /                          
+   &Cfp  in= 1 ib=  4 ia=  1 kn=   4  a=  1.0000     /                          
+   &Cfp  in= 1 ib=  5 ia=  1 kn=   5  a=  1.0000     /                          
+   &Cfp  in= 1 ib=  6 ia=  1 kn=   6  a=  1.0000     /                          
+   &Cfp  in= 1 ib=  7 ia=  1 kn=   7  a=  1.0000     /                          
+   &Cfp  in= 1 ib=  8 ia=  1 kn=   8  a=  1.0000     /                          
+   &Cfp  in= 1 ib=  9 ia=  1 kn=   9  a=  1.0000     /                          
+   &Cfp  in= 1 ib= 10 ia=  1 kn=  10  a=  1.0000     /                          
+   &Cfp  in= 1 ib= 11 ia=  1 kn=  11  a=  1.0000     /                          
+   &Cfp  in= 1 ib= 12 ia=  1 kn=  12  a=  1.0000     /                          
+   &Cfp  in= 1 ib= 13 ia=  1 kn=  13  a=  1.0000     /                          
+   &Cfp  in= 1 ib= 14 ia=  1 kn=  14  a=  1.0000     /                          
+   &Cfp  in= 1 ib= 15 ia=  1 kn=  15  a=  1.0000     /                          
+   &Cfp  in= 1 ib= 16 ia=  1 kn=  16  a=  1.0000     /                          
+   &Cfp  in= 1 ib= 17 ia=  1 kn=  17  a=  1.0000     /                          
+   &Cfp  in= 1 ib= 18 ia=  1 kn=  18  a=  1.0000     /                          
+   &Cfp  in=-1 ib= 19 ia=  1 kn=  19  a=  1.0000     / 
+  
+
+                        
+ ! *******  END OF CDCC INPUTS *******                                          
+
+ Please check that your input numbers have sufficient
+ range and accuracy in the formats chosen for the namelists.
+
