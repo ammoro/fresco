@@ -179,8 +179,8 @@ This is only allowed when $J_{total} \geq $AJSWITCH.
 
 \subsubsection*{Card 2}
 \begin{verbatim}
-2F4.0,      F8.4,  L2, I2,  1X,A1,   I2     4(I4,F4.0)
-JTMIN,JTMAX,ABSEND,DRY,CSET,  RELA, NEARFA,(JUMP(i),JBORD(i),i=2,5)
+2F4.0,F8.4,L2,1X,A1,1X,A2,1X,I2,6(I4,F4.0),F4.0
+JTMIN,JTMAX,ABSEND,DRY,CSET,RELA,NEARFA,(JUMP(i),JBORD(i),i=1,6),JLEAST
 \end{verbatim}
 
 
@@ -210,8 +210,14 @@ If CSET = 'P', include only positive parity coupled channels sets,\\
 If CSET = 'M' or 'N', include only negative parity coupled channels sets.
 
 \hangindent 5ex\hangafter 1
-RELA = `T' for relativistic kinematics for the incident projectile.
-{\em Not yet implemented}.
+RELA selects relativistic kinematics (blank disables it). Use a two-character
+field when required:\\
+`a' or `b' apply Ingemarsson eqs. (16) or (17); `ag', `af', `bg', and `bf'
+also apply the corresponding potential factor.\\
+`c', `3d', or `30' use relativistic two-body channel momenta; `30' is the
+legacy `3d' option.\\
+`na' or `n0' apply the Nadasen prescription (`n0' is the legacy `na'
+option); `og' applies the Ogata transfer prescription.
 
 \hangindent 8ex\hangafter 1  NEARFA
 \\  mod(NEARFA,10) = 0 or 1 for the usual cross sections,

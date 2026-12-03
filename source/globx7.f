@@ -76,7 +76,8 @@
 
 	module fresco1
         character*100 headng
-      	character*1 iso,rela
+        character*1 iso
+        character*2 rela
         real*8 sinv ! AMoro
         real*8,allocatable::rener(:,:) ! reduced energy (AMoro)
 	real*8 hcm,rmatch,hnl,rnl,centre,hnn,rnn,rmin,rasym,accrcy,rsp,

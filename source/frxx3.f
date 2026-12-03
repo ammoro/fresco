@@ -1506,8 +1506,9 @@ C        IF(SH.AND.FFR) CALL DISPLY(FNL,NLL,NLO,NLN,SCALE)
 !            INHOMG(I,D) = INHOMG(I,D) + (V*PH) * PSI(I+JJ,C)
 !MGR & AMoro -------------------------------------------------------------
 !             write(*,*) 'Inserting gamma line 834'
-             if ((rela .eq. 'na').or.(rela .eq. '3d') .or.(rela.eq.'c')
-     & ) then
+             if ((rela.eq.'na').or.(rela.eq.'n0').or.
+     &           (rela.eq.'3d').or.(rela.eq.'30').or.
+     &           (rela.eq.'og').or.(rela.eq.'c')) then
 !              write(*,*) 'rela ',rela
              INHOMG(I,D) = INHOMG(I,D) + (V*PH) * PSI(I+JJ,C)
      &        *GAM(PART(D,1),EXCIT(D,1)) !MGR include gammas
@@ -1526,8 +1527,9 @@ C        IF(SH.AND.FFR) CALL DISPLY(FNL,NLL,NLO,NLN,SCALE)
 !MGR & AMoro --------------------------------------------------------------
              
 
-             if ((rela .eq. 'na').or.(rela .eq. '3d') .or.(rela.eq.'og')
-     &       ) then
+             if ((rela.eq.'na').or.(rela.eq.'n0').or.
+     &           (rela.eq.'3d').or.(rela.eq.'30').or.
+     &           (rela.eq.'og').or.(rela.eq.'c')) then
 
              INHOMG(I,D) = INHOMG(I,D) + (S*PH) * PSI(I+JJ,C)
      &        *GAM(PART(D,1),EXCIT(D,1)) !MGR include gammas
@@ -1559,8 +1561,9 @@ C        IF(SH.AND.FFR) CALL DISPLY(FNL,NLL,NLO,NLN,SCALE)
              V = (-P2*EXF(K-1)+Q*EXF(K+2))*X + (P1*EXF(K)-P*EXF(K+1))*Y
 !            INHOMG(I,C) = INHOMG(I,C) + (V*CONJG(PH)) * PSI(I+JJ,D)
 !MGR & AMoro -------------------------------------------------------------
-             if ((rela .eq. 'na').or.(rela .eq. '3d') .or.(rela.eq.'c')
-     &        ) then
+             if ((rela.eq.'na').or.(rela.eq.'n0').or.
+     &           (rela.eq.'3d').or.(rela.eq.'30').or.
+     &           (rela.eq.'og').or.(rela.eq.'c')) then
              INHOMG(I,C) = INHOMG(I,C) + (V*CONJG(PH)) * PSI(I+JJ,D)
      &        *GAM(PART(C,1),EXCIT(C,1)) !MGR include gammas
              else
@@ -1575,8 +1578,9 @@ C        IF(SH.AND.FFR) CALL DISPLY(FNL,NLL,NLO,NLN,SCALE)
              S = (-P2*ECF(K-1)+Q*ECF(K+2))*X + (P1*ECF(K)-P*ECF(K+1))*Y
 !            INHOMG(I,C) = INHOMG(I,C) + S * CONJG(PH) * PSI(I+JJ,D)
 !MGR & AMoro ---------------------------------------------------------------
-             if ((rela .eq. 'na').or.(rela .eq. '3d') .or.(rela.eq.'c')
-     &       ) then
+             if ((rela.eq.'na').or.(rela.eq.'n0').or.
+     &           (rela.eq.'3d').or.(rela.eq.'30').or.
+     &           (rela.eq.'og').or.(rela.eq.'c')) then
 !             write(*,*) 'Inserting gamma line 886'             
              INHOMG(I,C) = INHOMG(I,C) + S * CONJG(PH) * PSI(I+JJ,D)
      &       *GAM(PART(C,1),EXCIT(C,1)) !MGR include gammas
@@ -2394,8 +2398,9 @@ C
              S = K(IC,IA)/RMASS(IC)/(K(PEL,EXL)/RMASS(PEL))
          ENDIF
 ! AMoro & MGR
-         if ((rela.eq.'3d').or.(rela.eq.'na').or.(rela.eq.'c').or.
-     &    (rela.eq.'30').or.(rela.eq.'n0')) then
+         if (((rela.eq.'3d').or.(rela.eq.'na').or.(rela.eq.'c').or.
+     &       (rela.eq.'30').or.(rela.eq.'n0').or.(rela.eq.'og')).and.
+     &       rener(PEL,EXL).gt.0..and.rener(IC,IA).gt.0.) then
 !         write(0,*) 'Rescaling frxx3.f'
          S=S*(RENER(PEL,EXL)/RENER(IC,IA))
      &      *(RMASS(IC)/RMASS(PEL))
@@ -2611,10 +2616,11 @@ c Recalculate FI(:,:)
       end subroutine        
 
 
-      SUBROUTINE ERWIN_LOGDER(ECM,COEF,FORMF,NF,FORMFR,CH,REPEAT,
-     $  EL,SMAT,L,JVAL,CORESP,LL1,NEQS,N,H,M,MD,SCL,RENORM,
-     $  AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,PTYPE,FIM,FIMD,LOCFIL,
-     $  CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,CLIST,NCLIST,NFLIST)
+      SUBROUTINE ERWIN_LOGDER_CORE(INHOMG,DRIVEN,PSI,NICH,WREQ,ECM,
+     X  COEF,FORMF,NF,FORMFR,CH,REPEAT,EL,SMAT,L,JVAL,CORESP,LL1,
+     X  NEQS,N,H,M,MD,SCL,RENORM,AL,RE,IC,SHOW,SHSMAT,SMATEL,
+     X  CUTOFF,PTYPE,FIM,FIMD,LOCFIL,CFMAT,CGMAT,FCWFN,FJSWTCH,
+     X  CRCRAT,CUTVAL,CLIST,NCLIST,NFLIST)
       use io
       use factorials
       use parameters
@@ -2636,13 +2642,30 @@ c Recalculate FI(:,:)
       COMPLEX*16 Z(NEQS,NEQS), H2V(NEQS,NEQS), U(NEQS,NEQS)
       COMPLEX*16 AMAT(NEQS,NEQS), BMAT(NEQS,NEQS)
       COMPLEX*16 YMAT(NEQS,NEQS)
-      INTEGER IPIV(NEQS), INFO, NSTEP, n, I, K, J, NC, JF
+      COMPLEX*16 INHOMG(*), DRIVE(NEQS), PSI(*), WAVE(NEQS)
+      COMPLEX*16 AFFINE(NEQS), AFFNEW(NEQS), AFFOLD(NEQS)
+      INTEGER IPIV(NEQS), INFO, NSTEP, ISTEP, I, K, J, NC, JF
+      INTEGER NICH, LUFIL, IOS, RECLEN
       REAL*8 RI2, H2C_K, WN, RAD
+      LOGICAL DRIVEN, WREQ
 
       CZ = (0.0d0, 0.0d0)
       CI = (0.0d0, 1.0d0)
       ONEC = (1.0d0, 0.0d0)
       RAD = 45.0d0 / ATAN(1.0d0)
+      AFFINE(:) = CZ
+      AFFOLD(:) = CZ
+
+      IF (WREQ) THEN
+         INQUIRE(IOLENGTH=RECLEN) AMAT, IPIV, AFFINE
+         OPEN(NEWUNIT=LUFIL,STATUS='SCRATCH',FORM='UNFORMATTED',
+     X        ACCESS='DIRECT',RECL=RECLEN,IOSTAT=IOS)
+         IF (IOS .NE. 0) THEN
+            WRITE(KO,*) 'ERWIN_LOGDER: cannot open wavefunction file,',
+     X                  ' IOSTAT=',IOS
+            CALL ABEND(4)
+         ENDIF
+      ENDIF
 
       NSTEP = M - 1
 
@@ -2716,18 +2739,33 @@ c Recalculate FI(:,:)
             U(:, :) = H2V(:, :)
             CALL ZGETRF(NEQS, NEQS, AMAT, NEQS, IPIV, INFO)
             IF (INFO .NE. 0) THEN
-               WRITE(KO,*) 'ERWIN_LOGDER: ZGETRF error in U, n=', n
+               WRITE(KO,*) 'ERWIN_LOGDER: ZGETRF error in U, n=',
+     X                     ISTEP
                CALL ABEND(1)
+            ENDIF
+            IF (DRIVEN) THEN
+               DO K = 1, NEQS
+                  DRIVE(K) = -H(K)**2 * INHOMG(I+(K-1)*MAXN)
+     X                         / COEF(K)
+               ENDDO
+               CALL ZGETRS('N', NEQS, 1, AMAT, NEQS, IPIV,
+     X                     DRIVE, NEQS, INFO)
             ENDIF
             CALL ZGETRS('N', NEQS, NEQS, AMAT, NEQS, IPIV,
      X                  U, NEQS, INFO)
          ELSE
-            IF (n .EQ. NSTEP) THEN
+            IF (ISTEP .EQ. NSTEP) THEN
                WN = 1.0d0
             ELSE
                WN = 2.0d0
             ENDIF
             U(:, :) = H2V(:, :)
+            IF (DRIVEN) THEN
+               DO K = 1, NEQS
+                  DRIVE(K) = -H(K)**2 * INHOMG(I+(K-1)*MAXN)
+     X                         / COEF(K)
+               ENDDO
+            ENDIF
          ENDIF
 
          ! Update Z_n = (I + Z_{n-1})^-1 Z_{n-1} - (WN / 3) * U
@@ -2741,11 +2779,23 @@ c Recalculate FI(:,:)
          ENDDO
          CALL ZGETRF(NEQS, NEQS, AMAT, NEQS, IPIV, INFO)
          IF (INFO .NE. 0) THEN
-            WRITE(KO,*) 'ERWIN_LOGDER: ZGETRF error in I+Z, n=', n
+            WRITE(KO,*) 'ERWIN_LOGDER: ZGETRF error in I+Z, n=',
+     X                  ISTEP
             CALL ABEND(2)
          ENDIF
          CALL ZGETRS('N', NEQS, NEQS, AMAT, NEQS, IPIV,
      X               BMAT, NEQS, INFO)
+
+         IF (DRIVEN) THEN
+            AFFOLD(:) = AFFINE(:)
+            DO K = 1, NEQS
+               AFFNEW(K) = DRIVE(K) * (WN / 3.0d0)
+               DO J = 1, NEQS
+                  AFFNEW(K) = AFFNEW(K) + BMAT(K,J) * AFFINE(J)
+               ENDDO
+            ENDDO
+            AFFINE(:) = AFFNEW(:)
+         ENDIF
 
          DO J = 1, NEQS
             DO K = 1, NEQS
@@ -2756,6 +2806,16 @@ c Recalculate FI(:,:)
                ENDIF
             ENDDO
          ENDDO
+
+         IF (WREQ .AND. ISTEP .GT. 1) THEN
+            WRITE(LUFIL,REC=ISTEP-1,IOSTAT=IOS) AMAT,IPIV,AFFOLD
+            IF (IOS .NE. 0) THEN
+               WRITE(KO,*) 'ERWIN_LOGDER: cannot store step ',
+     X                     ISTEP-1,
+     X                     ', IOSTAT=',IOS
+               CALL ABEND(5)
+            ENDIF
+         ENDIF
 
  100  CONTINUE
 
@@ -2786,6 +2846,51 @@ c Recalculate FI(:,:)
          SMAT(K) = BMAT(K, 1)
       ENDDO
 
+      IF (WREQ) THEN
+         DO K = 1, N
+            DO J = 1, NICH
+               PSI(K+(J-1)*MAXN) = CZ
+            ENDDO
+         ENDDO
+         DO K = 1, NEQS
+            WAVE(K) = CH(1,K) * SMAT(K)
+         ENDDO
+         WAVE(EL) = WAVE(EL) + CONJG(CH(1,EL))
+         DO K = 1, NICH
+            PSI(M+(K-1)*MAXN) = WAVE(K)
+         ENDDO
+         DO ISTEP = NSTEP-1, 1, -1
+            READ(LUFIL,REC=ISTEP,IOSTAT=IOS) AMAT,IPIV,AFFINE
+            IF (IOS .NE. 0) THEN
+               WRITE(KO,*) 'ERWIN_LOGDER: cannot read step ',
+     X                     ISTEP,
+     X                     ', IOSTAT=',IOS
+               CALL ABEND(8)
+            ENDIF
+            DO K = 1, NEQS
+               WAVE(K) = WAVE(K) - AFFINE(K)
+            ENDDO
+            CALL ZGETRS('N',NEQS,1,AMAT,NEQS,IPIV,WAVE,NEQS,INFO)
+            IF (INFO .NE. 0) THEN
+               WRITE(KO,*) 'ERWIN_LOGDER: ZGETRS error at step ',
+     X                     ISTEP
+               CALL ABEND(9)
+            ENDIF
+            DO K = 1, NICH
+               PSI(ISTEP+1+(K-1)*MAXN) = WAVE(K)
+            ENDDO
+         ENDDO
+         DO K = 1, NICH
+            WAVE(K) = CH(2,K) * SMAT(K)
+         ENDDO
+         WAVE(EL) = WAVE(EL) + CONJG(CH(2,EL))
+         DO K = 1, NICH
+            PSI(N+(K-1)*MAXN) = PSI(M+(K-1)*MAXN)
+     X                          + H(K) * WAVE(K)
+         ENDDO
+         CLOSE(LUFIL)
+      ENDIF
+
       DO 200 K = 1, NEQS
          IF ((SHSMAT .OR. (K .EQ. EL .AND. SMATEL)) .AND. final) THEN
             WRITE(KO, 190) K, SMAT(K), L(K), JVAL(K), CORESP(K), L(EL)
@@ -2805,6 +2910,88 @@ c Recalculate FI(:,:)
      &       ' deg. for the L =',I5,', J =',F7.1,' channel.')
  196  FORMAT(F10.3, 2F9.3, ' for LJin =', I6, F6.1)
 
+      RETURN
+      END
+
+      SUBROUTINE ERWIN_LOGDER(ECM,COEF,FORMF,NF,FORMFR,CH,REPEAT,
+     $  EL,SMAT,L,JVAL,CORESP,LL1,NEQS,N,H,M,MD,SCL,RENORM,
+     $  AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,PTYPE,FIM,FIMD,LOCFIL,
+     $  CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,CLIST,NCLIST,NFLIST)
+      use parameters
+      IMPLICIT REAL*8(A-H,O-Z)
+      COMPLEX*16 NOSRC(1),NOWF(1),FORMF(MAXM,NF),FORMFR(NF)
+      COMPLEX*16 CH(2,MAXCH)
+      COMPLEX*16 SMAT(MAXCH),FIM(MAXB,MAXCH),FIMD(MAXB,MAXCH)
+      COMPLEX*16 CLIST(MAXCH,MAXCH,MCLIST)
+      REAL*8 ECM(MAXCH),COEF(MAXCH),JVAL(MAXCH),CORESP(MAXCH)
+      REAL*8 LL1(MAXCH),H(MAXCH),SCL,RENORM,AL,RE
+      REAL*8 CFMAT(MAXCH,MAXCH,2),CGMAT(MAXCH,MAXCH,2)
+      REAL*8 CRCRAT(MAXCH)
+      INTEGER EL,L(MAXCH),NEQS,N,M,MD,IC,SHOW,CUTOFF,CUTVAL(MAXCH)
+      INTEGER PTYPE(8,NF),NCLIST(MAXCH,MAXCH)
+      INTEGER NFLIST(MAXCH,MAXCH,MCLIST)
+      LOGICAL REPEAT,SHSMAT,SMATEL,FCWFN,FJSWTCH,LOCFIL
+
+      CALL ERWIN_LOGDER_CORE(NOSRC,.FALSE.,NOWF,0,.FALSE.,ECM,COEF,
+     X  FORMF,NF,FORMFR,CH,REPEAT,EL,SMAT,
+     X  L,JVAL,CORESP,LL1,NEQS,N,H,M,MD,SCL,RENORM,AL,RE,IC,SHOW,
+     X  SHSMAT,SMATEL,CUTOFF,PTYPE,FIM,FIMD,LOCFIL,CFMAT,CGMAT,
+     X  FCWFN,FJSWTCH,CRCRAT,CUTVAL,CLIST,NCLIST,NFLIST)
+      RETURN
+      END
+
+      SUBROUTINE ERWIN_LOGDER_DRIVEN(INHOMG,PSI,NICH,WREQ,ECM,COEF,
+     X  FORMF,NF,FORMFR,CH,REPEAT,EL,SMAT,L,JVAL,CORESP,LL1,NEQS,N,H,
+     X  M,MD,SCL,RENORM,
+     X  AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,PTYPE,FIM,FIMD,LOCFIL,
+     X  CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,CLIST,NCLIST,NFLIST)
+      use parameters
+      IMPLICIT REAL*8(A-H,O-Z)
+      COMPLEX*16 INHOMG(MAXN,MAXCH),PSI(MAXN,NICH),FORMF(MAXM,NF)
+      COMPLEX*16 FORMFR(NF)
+      COMPLEX*16 CH(2,MAXCH),SMAT(MAXCH),FIM(MAXB,MAXCH)
+      COMPLEX*16 FIMD(MAXB,MAXCH),CLIST(MAXCH,MAXCH,MCLIST)
+      REAL*8 ECM(MAXCH),COEF(MAXCH),JVAL(MAXCH),CORESP(MAXCH)
+      REAL*8 LL1(MAXCH),H(MAXCH),SCL,RENORM,AL,RE
+      REAL*8 CFMAT(MAXCH,MAXCH,2),CGMAT(MAXCH,MAXCH,2)
+      REAL*8 CRCRAT(MAXCH)
+      INTEGER NICH,EL,L(MAXCH),NEQS,N,M,MD,IC,SHOW,CUTOFF,CUTVAL(MAXCH)
+      INTEGER PTYPE(8,NF),NCLIST(MAXCH,MAXCH)
+      INTEGER NFLIST(MAXCH,MAXCH,MCLIST)
+      LOGICAL WREQ,REPEAT,SHSMAT,SMATEL,FCWFN,FJSWTCH,LOCFIL
+
+      CALL ERWIN_LOGDER_CORE(INHOMG,.TRUE.,PSI,NICH,WREQ,ECM,COEF,
+     X  FORMF,NF,FORMFR,CH,REPEAT,EL,SMAT,L,JVAL,CORESP,LL1,NEQS,N,H,
+     X  M,MD,SCL,RENORM,AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,PTYPE,
+     X  FIM,FIMD,LOCFIL,CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,
+     X  CLIST,NCLIST,NFLIST)
+      RETURN
+      END
+
+      SUBROUTINE ERWIN_LOGDER_WF(PSI,NICH,WREQ,ECM,COEF,FORMF,NF,
+     X  FORMFR,CH,REPEAT,EL,SMAT,L,JVAL,CORESP,LL1,NEQS,N,H,M,MD,SCL,
+     X  RENORM,AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,PTYPE,FIM,FIMD,
+     X  LOCFIL,CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,CLIST,NCLIST,
+     X  NFLIST)
+      use parameters
+      IMPLICIT REAL*8(A-H,O-Z)
+      COMPLEX*16 PSI(MAXN,NICH),FORMF(MAXM,NF),FORMFR(NF)
+      COMPLEX*16 CH(2,MAXCH),SMAT(MAXCH),FIM(MAXB,MAXCH)
+      COMPLEX*16 FIMD(MAXB,MAXCH),CLIST(MAXCH,MAXCH,MCLIST)
+      REAL*8 ECM(MAXCH),COEF(MAXCH),JVAL(MAXCH),CORESP(MAXCH)
+      REAL*8 LL1(MAXCH),H(MAXCH),SCL,RENORM,AL,RE
+      REAL*8 CFMAT(MAXCH,MAXCH,2),CGMAT(MAXCH,MAXCH,2)
+      REAL*8 CRCRAT(MAXCH)
+      INTEGER NICH,EL,L(MAXCH),NEQS,N,M,MD,IC,SHOW,CUTOFF,CUTVAL(MAXCH)
+      INTEGER PTYPE(8,NF),NCLIST(MAXCH,MAXCH)
+      INTEGER NFLIST(MAXCH,MAXCH,MCLIST)
+      LOGICAL WREQ,REPEAT,SHSMAT,SMATEL,FCWFN,FJSWTCH,LOCFIL
+
+      CALL ERWIN_LOGDER_CORE(PSI,.FALSE.,PSI,NICH,WREQ,ECM,COEF,
+     X  FORMF,NF,FORMFR,CH,REPEAT,EL,SMAT,L,JVAL,CORESP,LL1,NEQS,N,H,
+     X  M,MD,SCL,RENORM,AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,PTYPE,
+     X  FIM,FIMD,LOCFIL,CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,
+     X  CLIST,NCLIST,NFLIST)
       RETURN
       END
 

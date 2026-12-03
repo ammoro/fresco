@@ -167,7 +167,7 @@ ccbins, complexbins, sumform,  pluto,  unitmass, finec,
 
 \noindent
 {\em Solving equations:}
-ips, it0, iter, fatal, iblock, pade, nosol, dry, smallchan, smallcoup, hort, rmort, \\
+ips, it0, iter, fatal, iblock, pade, nosol, dry, smallchan, smallcoup, hort, rmort, ccsolver, \\
 psiren, initwf, maxcoup, expand, 
 
 
@@ -404,15 +404,14 @@ DK     = step size of $k$ (fm$^{-1}$) for integration over the ERANGE to constru
 %ELPMAX = energy ELAB below which the LPMAX limits in each partition are applied 
 
 \item[RELA, RELREF]
-$\neq$\upq \upq: use relativistic kinematics for the incident projectile:\\
-If RELA contains `a', use Ingemarsson eq(16) for kinematics\\
-If RELA contains `b', use Ingemarsson eq(17) for kinematics\\
-%If RELA contains `h', use kinematics of G. Hale (LANL) with RELREF as the reference partition\\
-%If RELA contains `f', use Ingemarsson eq(19) to scale potentials\\
-%If RELA contains `g', use Ingemarsson eq(21) to scale potentials\\
-%If RELA contains `r', get reduced mass from ratios of total energies
-If RELA contains `c' or `3d', options for knockout reactions\\
-If RELA contains `na' to use potential factor $\gamma$  for inhomogenous terms.
+Blank disables relativistic kinematics. RELA is a two-character field when
+needed:\\
+`a' or `b' apply Ingemarsson eqs. (16) or (17); `ag', `af', `bg', and `bf'
+also apply the corresponding potential factor.\\
+`c', `3d', or `30' use relativistic two-body channel momenta; `30' is the
+legacy `3d' option.\\
+`na' or `n0' apply the Nadasen prescription (`n0' is the legacy `na'
+option); `og' applies the Ogata transfer prescription.
 
 
 \item[PLUTO(:)]
@@ -480,6 +479,13 @@ PADE
  = 0 for no Pade acceleration,
 \\ = 1 for Pade acceleration by the epsilon algorithm,
 \\ = 2 for Pade acceleration by finding the N/D polynomials.
+
+\item[CCSOLVER]
+Selects the coupled-channels solver. The default, 0, uses the standard
+solver. Value 1 selects the Johnson log-derivative method for ITER=0 and
+WOUT=F, with no R-matrix basis or search terms. Value 2 selects the
+experimental driven log-derivative method for ITER$\geq$1; it also requires
+WOUT=F and no R-matrix basis or search terms. Other values are invalid.
 
 \item[HORT, RMORT]~\\
 HORT = radial interval step at which QR stabilization is performed\\

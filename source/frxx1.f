@@ -431,7 +431,7 @@ C
       EOFF= - QVAL(LAB) + ENEX(1,LAB,LEX) + ENEX(2,LAB,LEX)
       ecmrat = MASS(3-LIN,LAB) / (MASS(2,LAB)+MASS(1,LAB))
       ENCOM = ENLAB * ecmrat
-        if(rela=='b') then
+        if(index(rela,'b')>0) then
          T = MASS(2,LAB)+MASS(1,LAB)
          X = ENLAB*2.0*MASS(3-LIN,LAB) / T**2 / AMU
          ENCOM = T * (sqrt(1.0+x)-1.0) * AMU
@@ -472,17 +472,30 @@ C    ----------------
          ELSE
             EE = FMSCAL*RMASS(IC) * ABS(ECMC(IC,IA))
             K(IC,IA) = SQRT(EE)
-           if(rela/=' ') then
-           if(rela=='a')
+           if(rela/='  ') then
+            X = 1.0
+           if(index(rela,'a')>0)
      x      X = (1. + ECMC(IC,IA)/(2.*AMU*RMASS(IC)))
      x        / (1. + 2*ECMC(IC,IA)/((MASS(1,IC)+MASS(2,IC))*AMU))
-           if(rela=='b')
+           if(index(rela,'b')>0)
      x      X = (1. + ECMC(IC,IA)/(2.*AMU*MASS(LIN,IC)))
      x        / (1. + ECMC(IC,IA)/((MASS(1,IC)+MASS(2,IC))*AMU))
             K(IC,IA) = sqrt(EE*X)
             ECMC(IC,IA) = ECMC(IC,IA)*X
+            if(index(rela,'g')>0) then
+               GAM(IC,IA) = X*
+     x          (1.+ECMC(IC,IA)/(AMU*MASS(1,IC)))/
+     x          (1.+ECMC(IC,IA)/(2.*AMU*MASS(1,IC)))
+            else if(index(rela,'f')>0) then
+               RS = (MASS(1,IC)+MASS(2,IC))*AMU
+               EE = sqrt(RS**2+2.*RS*ECMC(IC,IA))
+               T = (MASS(2,IC)**2-MASS(1,IC)**2)/(2.*EE)*AMU**2
+               TH1 = EE*0.5-T
+               TH2 = EE*0.5+T
+               GAM(IC,IA) = TH1*TH2/EE/(RMASS(IC)*AMU)
+            endif
 ! AMoro
-	  if (rela=='c'.or.rela=='3d') then
+	  if (rela=='c'.or.rela=='3d'.or.rela=='30') then
        mp       =mass(1,ic)*amu+ENEX(1,IC,IA)
        mt       =mass(2,ic)*amu+ENEX(2,IC,IA)
 !       ecmnr     =ecmi + QVAL(IC) - ENEX(1,IC,IA)-ENEX(2,IC,IA)
@@ -494,7 +507,8 @@ C    ----------------
 ! Relatistic energy
        erel = k(ic,ia)**2/(FMSCAL*rener(IC,ia))  ! 3D and LEA convention
 ! Effective energy for Schrodinger-like equation
-       ecmc(ic,ia ) = k(ic,ia)**2/(FMSCAL*rmass(ic))
+       ecmc(ic,ia ) = SIGN(k(ic,ia)**2/(FMSCAL*rmass(ic)),
+     X                         triangle(sinv,mp**2,mt**2))
 
        gam(ic,ia)= rener(ic,ia)/rmass(ic) ! Erel/mu_rel
        eta(ic,ia)=gam(ic,ia)*fmscal*rmass(ic)*MASS(2+1,IC)*MASS(2+2,IC)
@@ -510,6 +524,44 @@ C    ----------------
 !@@
          ETA(IC,IA) = ETACNS * MASS(2+1,IC) * MASS(2+2,IC)
      X                         * SQRT(RMASS(IC)/ ABS(ECMC(IC,IA)))
+     X                         * GAM(IC,IA)
+         if(rela=='c'.or.rela=='3d'.or.rela=='30') then
+            ETA(IC,IA) = GAM(IC,IA)*FMSCAL*RMASS(IC)*
+     X          MASS(3,IC)*MASS(4,IC)*COULCN/K(IC,IA)/2.
+         endif
+         if(rela=='og') then
+            mp = MASS(1,IC)*AMU+ENEX(1,IC,IA)
+            mt = MASS(2,IC)*AMU+ENEX(2,IC,IA)
+            K(IC,IA) = sqrt(abs(triangle(SINV,mp**2,mt**2)))/
+     X                 (2.*sqrt(SINV)*HBC)
+            ep = (SINV+(mp**2-mt**2))/(2.*sqrt(SINV))
+            et = (SINV-(mp**2-mt**2))/(2.*sqrt(SINV))
+            rener(IC,IA) = (ep+mp)*(et+mt)/
+     X                     (ep+mp+et+mt)/AMU/2D0
+            ECMC(IC,IA) = SIGN(K(IC,IA)**2/
+     X          (FMSCAL*RMASS(IC)),triangle(SINV,mp**2,mt**2))
+            GAM(IC,IA) = rener(IC,IA)/RMASS(IC)
+            ETA(IC,IA) = GAM(IC,IA)*FMSCAL*RMASS(IC)*
+     X          MASS(3,IC)*MASS(4,IC)*COULCN/K(IC,IA)/2.
+         endif
+         if(rela=='na'.or.rela=='n0') then
+            mp = MASS(1,IC)*AMU+ENEX(1,IC,IA)
+            mt = MASS(2,IC)*AMU+ENEX(2,IC,IA)
+            mbig = max(mp,mt)
+            msmall = min(mp,mt)
+            ep = (SINV+(mp**2-mt**2))/(2.*sqrt(SINV))
+            et = (SINV-(mp**2-mt**2))/(2.*sqrt(SINV))
+            rener(IC,IA) = ep*et/(ep+et)/AMU
+            K(IC,IA) = sqrt(abs(triangle(SINV,mp**2,mt**2)))/
+     X                 (2.*sqrt(SINV)*HBC)
+            X = K(IC,IA)**2/EE
+            ECMC(IC,IA) = SIGN(EE*X/(FMSCAL*RMASS(IC)),
+     X                         triangle(SINV,mp**2,mt**2))
+            GAM(IC,IA) = 2.*(sqrt(SINV)-mbig)/
+     X                   (sqrt(SINV)-mbig+msmall)
+            ETA(IC,IA) = ETACNS*MASS(3,IC)*MASS(4,IC)*
+     X          sqrt(RMASS(IC)/abs(ECMC(IC,IA)))*GAM(IC,IA)
+         endif
         if(IC.eq.PEL.and.IA.eq.EXL) then
          if(mod(PLANE,2)==1) ETA(IC,IA) = 0.  ! elastic channel
         else
@@ -536,8 +588,7 @@ C    ----------------
 	if(FAIL) then
 	  write(KO,146) HCM,BEST
   146 	format(' Step size HCM',f8.5,' is too large: REDUCE TO <',
-     x              f8.5,', so STOP!')
-	  stop
+     x              f8.5,', continuing with current step size.')
 	 endif
 	MAXF = MMXF
       if(.not.allocated(SIGFUS)) allocate(SIGFUS(MAXF,3))
@@ -579,7 +630,7 @@ C       IF(TH1.gt.THMIN .or. TH2.gt.THMIN)
 C
 C    COULOMB FUNCTIONS
 C    -----------------
-	DERIV = rterms .or. ccsolver.eq.1
+	DERIV = rterms .or. ccsolver.ge.1
 	 
 	 CHL(:,:,:) = 0.
       DO 161 IC=1,NCHAN
@@ -1670,6 +1721,20 @@ C
        NSOLI = NSOL
        if(FJSWTCH) NSOLI = 1
        if(FJSWTCH) NBEST = 1
+       IF(CCSOLVER.LT.0.OR.CCSOLVER.GT.2) THEN
+          WRITE(KO,*) 'Unsupported ccsolver value: ',CCSOLVER
+          CALL ABEND(30)
+       ENDIF
+       IF(CCSOLVER.EQ.1.AND.(ITER.NE.0.OR.WOUT.OR.RTERMS)) THEN
+          WRITE(KO,*) 'ccsolver=1 requires ITER=0, WOUT=F,'
+          WRITE(KO,*) 'and no R-matrix basis/search terms.'
+          CALL ABEND(31)
+       ENDIF
+      IF(CCSOLVER.EQ.2.AND.(ITER.LT.1.OR.WOUT.OR.RTERMS)) THEN
+         WRITE(KO,*) 'ccsolver=2 requires ITER>=1, WOUT=F,'
+         WRITE(KO,*) 'and no R-matrix basis/search terms.'
+          CALL ABEND(32)
+      ENDIF
       DO 520 ITNL=1,NSOLI
        call flush(6)
       IF(.NOT.REPEAT) THEN
@@ -1706,6 +1771,22 @@ c		Multichannel Log-Derivative method (Johnson 1973):
      X EL,SMAT,LVAL,JVAL,JTARG,LL1,NEQ_CC,N,ECM(1,3),M,MD,TSTD,RENORM,
      X AL,RERR,ICUTC,CDETR ,LCERW1, LCERW2,CUTOFF,PTYPE,FIM,FIMD,LOCFIL,
      X CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,CLIST,NCLIST,NFLIST)
+
+      else if(ccsolver.eq.2.and..not.REPEAT) then
+c        Homogeneous first pass with wave functions for SOURCE.
+      CALL ERWIN_LOGDER_WF(PSI,NICH,WREQ,ECM(1,1),ECM(1,2),FORMF,NF,
+     X   FORMF,CH,REPEAT,EL,SMAT,LVAL,JVAL,JTARG,LL1,NCH,N,
+     X   ECM(1,3),M,MD,TSTD,RENORM,AL,RERR,ICUTC,CDETR,LCERW1,
+     X   LCERW2,CUTOFF,PTYPE,FIM,FIMD,LOCFIL,CFMAT,CGMAT,FCWFN,
+     X   FJSWTCH,CRCRAT,CUTVAL,CLIST,NCLIST,NFLIST)
+
+      else if(ccsolver.eq.2.and.REPEAT) then
+c        Inhomogeneous pass; reconstruct wave functions when required.
+         CALL ERWIN_LOGDER_DRIVEN(SRC,PSI,NICH,WREQ,ECM(1,1),ECM(1,2),
+     X   FORMF,NF,FORMF,CH,REPEAT,EL,SMAT,LVAL,JVAL,JTARG,LL1,NCH,N,
+     X   ECM(1,3),M,MD,TSTD,RENORM,AL,RERR,ICUTC,CDETR,LCERW1,
+     X   LCERW2,CUTOFF,PTYPE,FIM,FIMD,LOCFIL,CFMAT,CGMAT,FCWFN,
+     X   FJSWTCH,CRCRAT,CUTVAL,CLIST,NCLIST,NFLIST)
 
       else if(FALLOC) then
 	

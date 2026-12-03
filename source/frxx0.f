@@ -347,10 +347,14 @@
  1040 FORMAT(//' Range of total J is',F8.1,' <= J <=',F8.1,
      X ' (at least',f8.1,') and Absorbtion => ',F10.4,' mb.',/,
      X  ' Dry Run =', L2,', CC set limits =',2I3,', ',
-     X  'Relativistic kinematics = ',A1,
+     X  'Relativistic kinematics = ',A2,
      x  ', Both/Far/Near Analyses =',I3,1x,a)
-      IF(index(' abc',RELA)==0) WRITE(*,*) 
-     x  'RELATIVISTIC KINEMATICS '''//rela//''' NOT IMPLEMENTED!!'
+      IF(RELA.NE.'  '.AND.RELA.NE.'a'.AND.RELA.NE.'b'.AND.
+     X   RELA.NE.'ag'.AND.RELA.NE.'af'.AND.RELA.NE.'bg'.AND.
+     X   RELA.NE.'bf'.AND.RELA.NE.'c'.AND.RELA.NE.'3d'.AND.
+     X   RELA.NE.'30'.AND.RELA.NE.'og'.AND.RELA.NE.'na'.AND.
+     X   RELA.NE.'n0') WRITE(*,*)
+     X  'RELATIVISTIC KINEMATICS '''//rela//''' NOT IMPLEMENTED!!'
       NJ = 0
       DO K=7,1,-1
        IF(JJUMP(K,1)/=0) then
@@ -423,6 +427,9 @@
       if(ccsolver.eq.1) write(koe,*)
      X  ' Coupled equations solved using Log-Derivative method'//
      X  ' (Johnson 1973) [ccsolver=1]'
+      if(ccsolver.eq.2) write(koe,*)
+     X  ' Driven Log-Derivative method'//
+     X  ' [ccsolver=2]'
  1070 format(f6.4,i2,i4,2i2,a1,i3,2i4,i2,f6.2,2f8.4,2i2,2f8.6,4x,i4)
 !      write(koe,1070) ips,it0,iter,
 !     x     iblock,pade,iso,nnu,maxl,minl,mtmin,epc,erange,dk,inh,plane

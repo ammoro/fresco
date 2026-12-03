@@ -35,7 +35,7 @@
 	use drier
 	use searchdata
 	use searchpar
-	use fresco1, only: FATAL,cxwf,sumccbins
+	use fresco1, only: FATAL,cxwf,sumccbins,rela
       IMPLICIT REAL*8(A-H,O-Z)
 C				mp should be defined here the same as in fread
 	parameter (mp=200)
@@ -50,6 +50,7 @@ C				mp should be defined here the same as in fread
      &       JNA,JNB,JCOREA,JCOREB,KCOREA,KCOREB,K,QVAL(MXP)
       REAL*8 ENEX(2,MXP,MXX),AFRAC(MXPEX,MXPEX,2,MSP),BEE(MSP,5),
      &       TRITON(8),COEF(mp),BPHASE(NKMAX,MSP),FORMIN(2*MAXM),HCM
+      REAL*8 M1,M2,M2CHAN,ECHAN,K2(MSP)
       real*8,allocatable:: PSI(:,:),CC(:,:,:,:)
       complex*16,allocatable:: PSIC(:,:)
       CHARACTER*3 VAR(18),ADJ
@@ -222,6 +223,8 @@ C     z1z2 = mass(2+in,icr) * sign(dz,dm)
       CONV = FMSCAL * RM
       IF(TR.GE.4) WRITE(KO,*) NF,ICR,ICP,DZ,ZC*ABS(DZ),DM,RM,CONV
       IAI = MIN(MAX(IAK,1),NEX(ICR))
+      M1 = DM*AMU
+      M2 = MASS(IN,ICR)*AMU + ENEX(IN,ICR,IAI)
 !      IB  = MIN(IB,        NEX(ICP))
       IF(IN==2)THEN
        IB  = MIN(IB,        NEX(ICP)+NEX(ICR))
@@ -624,6 +627,28 @@ C                   E DIFFERENCE = ERANGE
          MB = SQRT(FMSCAL * EMAX * RM)
          MA = SQRT(FMSCAL * EMIN * RM)
         ENDIF
+        if ((rela.eq.'na').or.(rela.eq.'n0').or.(rela.eq.'3d')
+     &      .or.(rela.eq.'30').or.(rela.eq.'og').or.(rela.eq.'c'))
+     &  then
+            if (ERHERE.GT.0.) then
+               EMIN = MA**2/(FMSCAL*RM)
+               EMAX = MB**2/(FMSCAL*RM)
+            endif
+            MA = SQRT(((EMIN**2/2D0+(M1+M2)*EMIN+M1*M2)**2
+     &          -M1**2*M2**2)/(EMIN+M1+M2)**2)/HBC
+            MB = SQRT(((EMAX**2/2D0+(M1+M2)*EMAX+M1*M2)**2
+     &          -M1**2*M2**2)/(EMAX+M1+M2)**2)/HBC
+            FK = SQRT(((-E)**2/2D0+(M1+M2)*(-E)+M1*M2)**2
+     &          -M1**2*M2**2)/((-E+M1+M2)*HBC)
+            do i=1,m
+               M2CHAN = MASS(IN,ICR)*AMU
+     &                  + ENEX(IN,ICR,QNF(3,KN1+i-1))
+               ECHAN = -BEE(KN1+i-1,1)/CONV
+               K2(i) = ((ECHAN**2/2D0+(M1+M2CHAN)*ECHAN+
+     &                   M1*M2CHAN)**2-M1**2*M2CHAN**2)/
+     &                  (HBC**2*(ECHAN+M1+M2CHAN)**2)
+            enddo
+        endif
           NK = MAX(10, NKHERE)
 	  if(abs(DK)>1e-9) NK = MAX( INT((MB-MA)/DK), NK)
 	  NK = min(NK,NKMAX)
@@ -642,10 +667,18 @@ C                   E DIFFERENCE = ERANGE
          if(M>1) TBIN =   '~~Real'
          T = 1.0 / (FMSCAL * RM)
 !        IF(IL.le.0.or.IL.gt.M) IL=1         ! moved earlier
-      WRITE(KO,49) TBIN,MA**2 * T, MB**2 * T, NK, TFACTS, KFA,NORMS
-49    FORMAT(/' ',A6,' Bin from',F11.6,' MeV to',F11.6,' MeV (cm) in',
+      if ((rela.eq.'na').or.(rela.eq.'n0').or.(rela.eq.'3d')
+     &    .or.(rela.eq.'30').or.(rela.eq.'og').or.(rela.eq.'c')) then
+      WRITE(KO,49) TBIN,EMIN,EMAX,NK,TFACTS,KFA,NORMS
+      else
+      WRITE(KO,48) TBIN,MA**2*T,MB**2*T,NK,TFACTS,KFA,NORMS
+      endif
+48    FORMAT(/' ',A6,' Bin from',F11.6,' MeV to',F11.6,' MeV (cm) in',
      X  I4, ' steps, ',A8,' T-matrix (or D0) factors',
      X A2,' and ',A4,' normalising:')
+49    FORMAT(/' ',A6,' Bin from',F11.6,' MeV(rel) to',F11.6,
+     X ' MeV (rel_cm) in',I4,' steps, ',A8,
+     X ' T-matrix (or D0) factors',A2,' and ',A4,' normalising:')
       if(M.gt.1) WRITE(KO,491) IL
 491   FORMAT(' Incoming waves in channel ',I3)
 !      IF(IPC.ge.3) then
@@ -653,9 +686,16 @@ C                   E DIFFERENCE = ERANGE
 492	format('# KN1=',2i4)
         write(44,492) KN1,IPC
 !      endif
+      if ((rela.eq.'na').or.(rela.eq.'n0').or.(rela.eq.'3d')
+     &    .or.(rela.eq.'30').or.(rela.eq.'og').or.(rela.eq.'c')) then
+      CALL BINCC(PSIC,FORMF,CC,NF,M,K2(1:M),IL,CONV,BPHASE(1,KN1),
+     &  ISC,MA,MB,NK,QNF(1,KN1),BEE(KN1,5),MINT-1,HDN,IPC,TRES,TDEL,
+     &  TKMAT,TKNRM,LMX1,MAXM,ANC)
+      else
       CALL BINCC(PSIC,FORMF,CC,NF,M,BEE(KN1,1),IL,CONV,BPHASE(1,KN1),
      &  ISC,MA,MB,NK,QNF(1,KN1),BEE(KN1,5),MINT-1,HDN,IPC,TRES,TDEL,
      &  TKMAT,TKNRM,LMX1,MAXM,ANC)
+      endif
          ADJ = 'BIN'
          QNF(8,KN) = -1
       ENDIF

@@ -2042,6 +2042,7 @@ C                    Any additional L-dependent factors:
 	use parameters
 	use searchpar
 	use searchdata
+      use fresco1, only: rela,rener
       IMPLICIT REAL*8(A-H,O-Z)
       ! PARAMETER(KQMAX1=7)
       REAL*8 JEX(2),JIX(2),RMASS(MXP),MBP,MJAP,MJBP,JTOTAL,MAA,PENEX,
@@ -2149,6 +2150,13 @@ C    #            ,C=1,3)       ,' FROM',JBORD(I)
       ELSE
          C0 = SQRT(K(IC,IA)/RMASS(IC) / (K(PEL,EXL)/RMASS(PEL)))
      &        / K(PEL,EXL)
+      ENDIF
+      IF((rela.eq.'3d').or.(rela.eq.'30').or.(rela.eq.'na').or.
+     &   (rela.eq.'n0').or.(rela.eq.'og').or.(rela.eq.'c')) THEN
+       IF(RENER(PEL,EXL).GT.0D0.AND.RENER(IC,IA).GT.0D0) THEN
+         C0 = C0*SQRT(RENER(PEL,EXL)/RENER(IC,IA))
+     &       *SQRT(RMASS(IC)/RMASS(PEL))
+       ENDIF
       ENDIF
 !     see justification in frxx3.f 
 !

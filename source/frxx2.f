@@ -216,7 +216,7 @@ C     NIX = 1
 	kpi=0; typei=0; itt=.false.;shapei=0; def(:)=0; nosub=.false.
         jpi='  '; nnmodel=0
 	READ(KI,nml=potl)
-        IF (JPI.NE.'  ') THEN
+        IF (TYPEI.NE.0.AND.JPI.NE.'  ') THEN
           IF (NNMODEL.LT.0.OR.NNMODEL.GT.2) THEN
             WRITE(KO,*) 'Invalid Reid NN model: ',NNMODEL
             STOP 'POTENT: invalid Reid NN model'
@@ -225,7 +225,7 @@ C     NIX = 1
             WRITE(KO,*) 'JPI and NNMODEL are only valid for shape=5/6'
             STOP 'POTENT: invalid Reid partial-wave input'
           ENDIF
-        ELSE IF (NNMODEL.NE.0) THEN
+        ELSE IF (TYPEI.NE.0.AND.NNMODEL.NE.0) THEN
           WRITE(KO,*) 'NNMODEL requires JPI for Reid shape=5/6'
           STOP 'POTENT: Reid model specified without JPI'
         ENDIF

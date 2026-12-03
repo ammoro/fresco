@@ -45,6 +45,7 @@
 	use io
 	use parameters
 	use searchpar, only: final
+      use fresco1, only: rela,rener
       IMPLICIT REAL*8(A-H,O-Z)
       PARAMETER(LXSEC=41)
       INTEGER PEL,EXL,C,ITC(MXP,MXX),EL,PART(NCH),EXCIT(NCH),LVAL(NCH),
@@ -81,6 +82,13 @@ C
          ELSE
              S = K(IC,IA)/RMASS(IC)/(K(PEL,EXL)/RMASS(PEL))
          ENDIF
+         if ((rela.eq.'3d').or.(rela.eq.'30').or.(rela.eq.'na')
+     &       .or.(rela.eq.'n0').or.(rela.eq.'og').or.(rela.eq.'c'))
+     &       then
+            if (rener(PEL,EXL).gt.0D0.and.rener(IC,IA).gt.0D0)
+     &          S=S*(RENER(PEL,EXL)/RENER(IC,IA))
+     &               *(RMASS(IC)/RMASS(PEL))
+         endif
 !      write(6,*) 'C,JCOEF,S =',C,real(JCOEF),real(S)
 !        exactly the same changes as frxx3.f
 !
