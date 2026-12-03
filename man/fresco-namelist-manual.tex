@@ -178,11 +178,11 @@ nparameters,
 
 \noindent
 {\em Trace variables:}
-chans, listcc, treneg, cdetr, smats,    
+chans, listcc, treneg, cdetr, smats, prnono,
 
 \noindent
 {\em Output details:}
-xstabl, nlpl, waves, lampl, veff, kfus, nfus, wdisk, bpm, melfil, cdcc, \\
+xstabl, nlpl, waves, lampl, veff, kfus, nfus, wdisk, bpm, melfil, cdcc, prnono, \\
 tmp
 
 
@@ -608,7 +608,7 @@ may be divergent before Pade acceleration).
 \subsubsection{Output details}
 
 \begin{description}
-\item[XSTABL, NLPL, WAVES, LAMPL, VEFF, KFUS, NFUS, WDISK, BPM, MELFIL, CDCC,  TCFILE]
+\item[XSTABL, NLPL, WAVES, LAMPL, VEFF, KFUS, NFUS, WDISK, BPM, MELFIL, CDCC, TCFILE, PRNONO]
 
 \item[XSTABL] $\neq$ 0 : If XSTABL is non-zero, in file 16 punch output cross sections
 for all excitation levels in all partitions.
@@ -627,6 +627,13 @@ etc.
 \item[NLPL]   $>$ 0 : print a `contour plot' of the non-local kernels
 $K_{fi}(R_{f},D_{fi})$.  This is useful to determine if the parameters in the \&Fresco namelist
 are adequate.  Decremented.
+
+\item[PRNONO] $>$ 0 : write the nonorthogonality kernels from
+\&Overlap kind=8 to {\tt fort.nono}.  The whitespace-separated columns
+are the form-factor record offset, group, multipole, separation $R$,
+displacement, and real and imaginary parts of the kernel.  Each
+record-offset/group/multipole combination is a separate block; the file
+can be large for fine radial meshes.
 
 \item[WAVES]
   $\pm$1 or $\pm$3 : print out wave function solutions of the coupled

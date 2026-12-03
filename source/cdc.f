@@ -1086,8 +1086,11 @@ C				Transfer to allowed states
 	if(abs(smallchan)+abs(smallcoup)>0) 
      x		write(ko3,202) smallchan,smallcoup
 202	format('     smallchan=',1p,e9.2,'  smallcoup=',e9.2)
-        if(hort>0.) write(koe,2020) hort,rmort
-2020    format('     hort =',f8.4,'  rmort = ',f10.3)
+        if(hort>0.) then
+          write(ko3,2020) hort,rmort
+          write(koe,2020) hort,rmort
+        endif
+2020    format('     hort=',f8.4,' rmort=',f10.3)
         if(ccsolver/=0) write(ko3,2022) ccsolver
 2022    format('     ccsolver=',i2)
 	if(initwf/=0) write(ko3,2021) initwf

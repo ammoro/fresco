@@ -460,9 +460,13 @@ CDIR$ VECTOR
 c AMM ........................................................
       r=h(1)*(i-1.)
       if ((r.lt.rmorto).and.(i.gt.is).and.(hort.gt.0)
-     & .and.(mod(i-is,norto).eq.0).and.(i.lt.md)) then 
-        write(*,*) '    -> re-orthogonalizing at i,r=',i,r
-      CALL LQFACT(ZI,ZM,FI,WDIAG,COUPL,R12,NEQS,MAXB,MAXCH)
+     & .and.(i.lt.md)) then
+         if (norto.gt.0) then
+            if (mod(i-is,norto).eq.0) then
+               write(*,*) '    -> re-orthogonalizing at i,r=',i,r
+               CALL LQFACT(ZI,ZM,FI,WDIAG,COUPL,R12,NEQS,MAXB,MAXCH)
+            endif
+         endif
       endif
 c ............................................................
 
@@ -1065,6 +1069,19 @@ C     IF(.NOT.(NLPL.GT.0.AND.NL.LE.1)) GO TO 100
      1   .2386191861D0,.6612093865D0,.9324695142D0,
      2   .4679139346D0,.3607615730D0,.1713244924D0/, PI /3.14159D0/
       CALL CCTIME(IPTIME)
+      IF(PRNONO.GT.0.AND.NONO.GT.0.AND..NOT.NONO_OPEN) THEN
+         OPEN(NEWUNIT=NONO_UNIT,FILE='fort.nono',STATUS='REPLACE',
+     X        FORM='FORMATTED',ACTION='WRITE',IOSTAT=IOS)
+         IF(IOS.NE.0) THEN
+            WRITE(KO,*) 'QERNEL: cannot open fort.nono, IOSTAT=',IOS
+            STOP 'QERNEL cannot open fort.nono'
+         ENDIF
+         NONO_OPEN=.TRUE.
+         WRITE(NONO_UNIT,'(A)')
+     X      '# FRESCO kind=8 nonorthogonality overlap kernel'
+         WRITE(NONO_UNIT,'(A)')
+     X      '# IFL IGG lambda R_fm displacement_fm real imag'
+      ENDIF
       if(FFREAL) then
 	allocate (QRLN(NLO,NLL,NIBL))
 	else
@@ -1303,6 +1320,27 @@ C
 !!!         	CALL DISPLR(QERN(1,1,L1-IMINL),NLO,NLL,NLO,SCALR)
 !!!           	SCALI = SCALR * 1e-12
 !!!         	CALL DISPLI(QERN(1,1,L1-IMINL),NLO,NLL,NLO,SCALI)
+            ENDIF
+            IF(PRNONO.GT.0.AND.NONO.GT.0) THEN
+               WRITE(NONO_UNIT,'(A,3I8)') '# block IFL IGG lambda ',
+     X              IFL,IGG,L1-1
+               DO I=2,NLL
+                  R=(I-1)*RINTO
+                  DO JJ=1,NLO
+                     DNL=(DBLE(JJ)-DBLE(NLC))*HNL*NLT
+                     IF(FFREAL) THEN
+                        WRITE(NONO_UNIT,'(3I8,4(1X,ES20.12))')
+     X                       IFL,IGG,L1-1,R,DNL,
+     X                       QRLN(JJ,I,L1-IMINL),0D0
+                     ELSE
+                        WRITE(NONO_UNIT,'(3I8,4(1X,ES20.12))')
+     X                       IFL,IGG,L1-1,R,DNL,
+     X                       DBLE(QERN(JJ,I,L1-IMINL)),
+     X                       DIMAG(QERN(JJ,I,L1-IMINL))
+                     ENDIF
+                  ENDDO
+               ENDDO
+               WRITE(NONO_UNIT,'(A)') ''
             ENDIF
 90         CONTINUE
 120    IMINL1 = IMAXL1 + 1
@@ -2120,9 +2158,13 @@ c AMoro ........................................................
       norto=nint(hort/h(1))  ! AMM
       r=h(1)*(i-1.)
       if ((r.lt.rmorto).and.(i.gt.is).and.(hort.gt.0)
-     & .and.(mod(i-is,norto).eq.0).and.(i.lt.md)) then 
-        write(*,'(5x,"-> re-orthogonalizing at i,r=",i4,1f8.1)')i,r
-      CALL LQFACT(ZI,ZM,FI,WDIAG,COUPL,R12,NEQS,MAXB,MAXCH)
+     & .and.(i.lt.md)) then
+         if (norto.gt.0) then
+            if (mod(i-is,norto).eq.0) then
+               write(*,'(5x,"-> re-orthogonalizing at i,r=",i4,1f8.1)')i,r
+               CALL LQFACT(ZI,ZM,FI,WDIAG,COUPL,R12,NEQS,MAXB,MAXCH)
+            endif
+         endif
       endif
 c ...............................................................
 
@@ -2680,7 +2722,7 @@ c Recalculate FI(:,:)
 
       ! Radial propagation from step n=1 (I=2, r=h) to n=NSTEP (I=M, r=R_match)
       DO 100 I = 2, M
-         n = I - 1
+         ISTEP = I - 1
          RI2 = 1.0d0 / DBLE(I - 1)**2
          IF (LOCFIL) READ(19) FORMFR
 
@@ -2730,7 +2772,7 @@ c Recalculate FI(:,:)
          ENDDO
 
          ! Compute U and Simpson weight WN
-         IF (mod(n, 2) .EQ. 1) THEN
+         IF (mod(ISTEP, 2) .EQ. 1) THEN
             WN = 4.0d0
             AMAT(:, :) = (1.0d0 / 6.0d0) * H2V(:, :)
             DO K = 1, NEQS
@@ -2833,6 +2875,7 @@ c Recalculate FI(:,:)
       DO K = 1, NEQS
          BMAT(K, 1) = - YMAT(K, EL) * CONJG(CH(1, EL))
          IF (K .EQ. EL) BMAT(K, 1) = BMAT(K, 1) + CONJG(CH(2, EL))
+         IF (DRIVEN) BMAT(K, 1) = BMAT(K, 1) - AFFINE(K)/H(1)
       ENDDO
 
       CALL ZGETRF(NEQS, NEQS, AMAT, NEQS, IPIV, INFO)

@@ -98,7 +98,7 @@
      X   epc,erange,dk, nosol,nrbases,nrbmin,pralpha,pcon,rmatr,ebeta,
      X   meigs,buttle,weak,llmax,expand,hktarg,pluto,bes,dgam,
      X   chans,listcc,treneg,cdetr,smats,xstabl,nlpl,waves,
-     x   lampl,veff,kfus,wdisk,bpm,melfil,cdcc,nfus, nparameters,
+     x   lampl,veff,kfus,wdisk,bpm,melfil,cdcc,nfus,prnono,nparameters,
      x	 smallchan,smallcoup,sumform,maxcoup,ompform,initwf,
      X	 inh,TMP,MASFIL,unitmass,finec,pel,exl,lab,lin,lex,elab,nlab
 	namelist/partition/namep,massp,zp,nex,pwf,namet,masst,zt,qval,
@@ -321,7 +321,7 @@
 !      	write(koe,1031) jtmin,nint(jtmax),absend,dry,cset,rela,nearfa,
 !     x         (jump(i,1),nint(jbord(i)),i=2,7)
 !	endif
- 1030 	format(2f4.0,f8.4,l2,1x,a1,1x,a1,i2,6(i4,f4.0),f4.0)
+ 1030 	format(2f4.0,f8.4,l2,1x,a1,1x,a2,1x,i2,6(i4,f4.0),f4.0)
 !1031 	format(f4.0,i4,f8.4,l2,1x,a1,1x,a1,i2,10i4)
       I = MAX(1, MIN(ABS(NEARFA),13))
       NEARFA = ISIGN(I,NEARFA)
@@ -565,12 +565,13 @@ C
 !     x        lampl,veff,kfus,wdisk,bpm,melfil,cdcc,nfus
       
       WRITE(koe,1110) CHANS,LISTCC,TRENEG,CDETR,SMATS,XSTABL,NLPL,WAVES,
-     X        LAMPL,VEFF,KFUS,WDISK,BPM,melfil,cdcc,nfus
+     X        LAMPL,VEFF,KFUS,WDISK,BPM,melfil,PRNONO,cdcc,nfus
  1110 FORMAT(//' Trace switches are',
      X' :  CHANS =',I3,', LISTCC =',I3,', TRENEG =',I3,', CDETR =',I3
      X,', SMATS =',I3,', XSTABL =',I3,', NLPL =',I3//23x,'WAVES =',I3,
      X', LAMPL =',I3,', VEFF =',I3,', KFUS =',I3,', WDISK =',I3,
-     X', BPM =',I3,', MELFIL =',I3//23x,'CDCC =',I3,', NFUS =',I3)
+     X', BPM =',I3,', MELFIL =',I3,', PRNONO =',I3//
+     X23x,'CDCC =',I3,', NFUS =',I3)
       IF(PADE.GE.1.AND.(VEFF.NE.0 .OR. WAVES.NE.0)) then
         WRITE(koe,1120)
  1120 FORMAT(/' CAUTION: WAVE FUNCTIONS ARE NOT IMPROVED BY PADE ',
@@ -579,6 +580,9 @@ C
 11201 format('          WAVE FUNCTIONS SIMPLY ',
      X'RESCALED BY S-MATRIX CORRECTIONS')
         endif
+      IF(PRNONO.GT.0) WRITE(KOE,1124)
+ 1124 FORMAT(' Nonorthogonality overlap kernels will be written to ',
+     X'fort.nono.')
 
 	if(KFUS==0) NFUS=0
 	if(KFUS/=0) NFUS=NFUS+1		! NFUS now includes elastic channel
@@ -1613,6 +1617,9 @@ c        kind = 3 & 4 :    s.p. inelastic form factors of multipole 'ik'
          epc=0; erange=0; dk=0;  nosol=.false.; 
 	 nrbases=0; nrbmin=0; pcon=0; pralpha=.false.; rmatr=0
          buttle=0; meigs=0; ebeta(:)=0.; weak=1e-3; llmax=-1
+         if(nono_open) close(nono_unit)
+         nono_open=.false.
+         prnono=0
          chans=0; listcc=0; treneg=0; cdetr=0; smats=0; xstabl=0; 
 	 nlpl=0; waves=0; lampl=0; veff=0; kfus=0; wdisk=0
 	 cdcc=0; nfus=0; bpm=0; melfil=0; initwf=0
