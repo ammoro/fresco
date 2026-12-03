@@ -990,7 +990,7 @@ fractional $\beta$ values corresponding to given deformation lengths.
 \item[KP, TYPE,  IT, SHAPE, p1, p2, p3, p4, p5, p6, p0] or 
 \item[KP, TYPE,  IT, SHAPE, p(:)] or 
 \item[KP, TYPE, IT, SHAPE,  V,Vr0,Va,   W,Wr0,Wa] 
-\item[{\rm also}: LSHAPE, JL, XLVARY, ALVARY, DATAFILE]
+\item[{\rm also}: LSHAPE, JL, XLVARY, ALVARY, DATAFILE, JPI, NNMODEL]
 \end{description}
 
 An empty namelist  ends reading potential parameters, as does a negative KP value in the last namelist.
@@ -1066,6 +1066,15 @@ with R = P2 * CC, RH = (r - R)/P3, and E = exp(-(r-R)/P3),
 \\ 8: Read Imaginary
 \\ 9: Read Complex
 \\--1: Fourier-Bessel = $j_0$(RH) = $\sin$(RH)/RH
+
+For Reid shapes 5 and 6, optional \texttt{JPI} selects the nucleon-nucleon
+partial wave (two characters, for example \texttt{jpi='1+'}), and
+\texttt{NNMODEL} selects the interaction: 0 for Reid 1968, 1 for Reid93,
+or 2 for the Nijmegen Reid potential. Shape 5 uses the proton-neutron
+interaction; shape 6 uses the proton-proton channel. With \texttt{JPI}
+specified, this partial-wave form supports TYPE 1 (central), 3 or 4
+(spin-orbit), 7 (tensor), and 8 (spin-spin). Omitting \texttt{JPI} retains
+the traditional Reid radial forms.
 
 
 For `SHAPE's 7-9, immediately read in free format from from {\em Input File 4}, or from {\bf datafile} if specified:

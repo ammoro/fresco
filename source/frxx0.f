@@ -48,6 +48,8 @@
 	real ap,at,rc,ac,p0,p1,p2,p3,p4,p5,p6,p7,v,r0,a,av,w,wr0,aw,wa,
      X	     r0w,rw,rv,vr0,vso,rso,rso0,aso,awd,wda,vsoi,rsoi,asoi,
      X	     wd,wdr0,wdr,vd,vdr,vda
+        character*2 jpi
+        integer nnmodel
         real x,y,z
         real w3j,w6j,w9j,ep1
 	complex qscale(0:11)
@@ -107,9 +109,9 @@
      X		 p,p0,p1,p2,p3,p4,p5,p6,p7,v,r0,rv,vr0,a,av,
      X		 w,wr0,rw,aw,wa,r0w,vso,rso,rso0,aso,vsoi,rsoi,asoi,
      X           wd,wdr,wda,wdr0,awd,defp,deft,vd,vdr,vda,
-     x           lshape,jl,xlvary,alvary,citt
+     x           lshape,jl,xlvary,alvary,citt,jpi,nnmodel
 	namelist/potl/ kpi,typei,itt,nosub,shapei,p,lshapei,jl,
-     x 			xlvary,alvary
+     x 			xlvary,alvary,jpi,nnmodel
 	namelist/step/ib,ia,k,str
 	namelist/overlap/ kn1,kn2,ic1,ic2,in,kind,ch1,nn,l,lmax,sn,
      &         ia,j,ib,kbpot,krpot,be,isc,ipc,nfl,nam,ampl,keep,
@@ -804,6 +806,7 @@ C
 	  w=0;rw=0;aw=0;wd=0;wdr=0;wda=0;vd=0;vdr=0;vda=0
           vso=0;rso=0;aso=0;vsoi=0;rsoi=0;asoi=0
 	  jl=' ';xlvary=0;alvary=0;lshape=0;lshapei=0
+          jpi='  '; nnmodel=0
 	 ios=0
          if(trnl) then
               read(ki,nml=pot,IOSTAT=ios,end=705,err=705)

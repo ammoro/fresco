@@ -908,6 +908,15 @@ with R = P2 * CC, RH = (r - R)/P3, and E = exp(-(r-R)/P3),
 \\ 9: Read Complex
 \\--1: Fourier-Bessel = $j_0$(RH) = $\sin$(RH)/RH
 
+For Reid shapes 5 and 6, optional \texttt{JPI} selects the nucleon-nucleon
+partial wave (two characters, for example \texttt{jpi='1+'}), and
+\texttt{NNMODEL} selects the interaction: 0 for Reid 1968, 1 for Reid93,
+or 2 for the Nijmegen Reid potential. Shape 5 uses the proton-neutron
+interaction; shape 6 uses the proton-proton channel. With \texttt{JPI}
+specified, this partial-wave form supports TYPE 1 (central), 3 or 4
+(spin-orbit), 7 (tensor), and 8 (spin-spin). Omitting \texttt{JPI} retains
+the traditional Reid radial forms.
+
 
 \hangindent 5ex\hangafter 1
 For `SHAPE's 7-9, immediately read in a comment card,

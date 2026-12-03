@@ -53,8 +53,11 @@
       CHARACTER*11 WHO(31),SHP(0:14),METYPE(2),SHPNAM
       CHARACTER*5 NNKIND(12),PTNAME(2)
       CHARACTER cit,JL
+      CHARACTER*2 JPI
       CHARACTER*7 datavals
       CHARACTER*80 COMMENT
+      INTEGER NNMODEL
+      REAL*8 RSCCURVE
       DATA NNKIND /'V1S0','V3S1','V3S3D','V3D1','V1P1','V3P0','V3P1',
      &             'V3P2','V3P3F','V3F2','V1D2','V3D2' /
       DATA WHO /'Coulomb','Volume','Surface','Projtl S.O.','Target S.O.'
@@ -73,7 +76,7 @@
      X      METYPE / 'Coulomb', 'Nuclear' /
 	integer line(mvars)
 	namelist/potl/ kpi,typei,itt,nosub,shapei,p,LSHAPEI,XLVARY,
-     x        ALVARY,JL
+     x        ALVARY,JL,JPI,NNMODEL
 	namelist/step/ib,ia,k,str
 C
 C  READ(I3,I2,A1,I2,7F8.4) KP,TYPE,IT,SHAPE,P1,P2,P3,P4,P5,P6,P7
@@ -211,7 +214,21 @@ C     NIX = 1
 10    continue
 !	READ(KI,12) KPI,TYPEI,itt,SHAPEI,(DEF(K),K=1,7)
 	kpi=0; typei=0; itt=.false.;shapei=0; def(:)=0; nosub=.false.
+        jpi='  '; nnmodel=0
 	READ(KI,nml=potl)
+        IF (JPI.NE.'  ') THEN
+          IF (NNMODEL.LT.0.OR.NNMODEL.GT.2) THEN
+            WRITE(KO,*) 'Invalid Reid NN model: ',NNMODEL
+            STOP 'POTENT: invalid Reid NN model'
+          ENDIF
+          IF (SHAPEI.NE.5.AND.SHAPEI.NE.6) THEN
+            WRITE(KO,*) 'JPI and NNMODEL are only valid for shape=5/6'
+            STOP 'POTENT: invalid Reid partial-wave input'
+          ENDIF
+        ELSE IF (NNMODEL.NE.0) THEN
+          WRITE(KO,*) 'NNMODEL requires JPI for Reid shape=5/6'
+          STOP 'POTENT: Reid model specified without JPI'
+        ENDIF
 	if(.not.nosub) then
 	 cit = ' '
 	 if(itt) cit = '1'
@@ -621,6 +638,10 @@ C                   these coulomb forms to be multiplied by z1*z2 later
 18       WRITE(KO,173) KP,TYPE,WHO(TYPE+1),K,NNKIND(K),M
       ELSE IF(TYPE.LE.8.or.TYPE.ge.18) THEN
       IF(SHAPE.LE.12) SHPNAM = SHP(SHAPE+1)
+      IF(SHAPEI.EQ.5.AND.JPI.NE.'  ')
+     X   SHPNAM = 'RSC PN ('//JPI//')'
+      IF(SHAPEI.EQ.6.AND.JPI.NE.'  ')
+     X   SHPNAM = 'RSC(T=1 '//JPI//')'
       IF(SHAPE.GE.20.and.SHAPE.lt.30) THEN
           SHPNAM = 'READ L FILE'
           OPEN(SHAPE,RECL=72,FORM='FORMATTED',
@@ -694,7 +715,9 @@ C           14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30.. = type
       GO TO 65
 199    IF(SHAPE<=9) GO TO 70  ! external coul form
 C                                                    -volume q=0, rl&im
-20    V = - CMPLX(P1 * CURVE(SHAPEI,0,R,RH1,P3),
+20    IF ((SHAPEI.EQ.5.OR.SHAPEI.EQ.6).AND.JPI.NE.'  '.AND.
+     X     (TYPE.EQ.1.OR.TYPE.EQ.8)) GO TO 48
+      V = - CMPLX(P1 * CURVE(SHAPEI,0,R,RH1,P3),
      &            P4 * CURVE(SHAPEI,0,R,RH2,P6))
         if(I>MATCH-7) V=0.
       GO TO 60
@@ -703,11 +726,15 @@ C                                                    -surface q=0 rl&im
      &            P4 * CURVE(SHAPEI,1,R,RH2,P6))
       GO TO 60
 C                                                    -vso     q=1 rl&im
-30    V =   CMPLX(P1 * CURVE(SHAPEI,1,R,RH1,P3)/P3,
+30    IF ((SHAPEI.EQ.5.OR.SHAPEI.EQ.6).AND.JPI.NE.'  '.AND.
+     X     (TYPE.EQ.3.OR.TYPE.EQ.4)) GO TO 48
+      V =   CMPLX(P1 * CURVE(SHAPEI,1,R,RH1,P3)/P3,
      &            P4 * CURVE(SHAPEI,1,R,RH2,P6)/P6) * CONLS/(4*R)
       GO TO 60
 C                                                    +tensor  q=2 rl&im
-35    V =   CMPLX(P1 * CURVE(SHAPEI,2,R,RH1,P3),
+35    IF ((SHAPEI.EQ.5.OR.SHAPEI.EQ.6).AND.JPI.NE.'  '.AND.
+     X     TYPE.EQ.7) GO TO 48
+      V =   CMPLX(P1 * CURVE(SHAPEI,2,R,RH1,P3),
      &            P4 * CURVE(SHAPEI,2,R,RH2,P6))
       GO TO 60
 40    CONTINUE
@@ -723,6 +750,8 @@ C                                                     users NN potential
       DO 49 K=1,SHAPE
 49    FORMF(I,MF+K-1) = RL(K)
       GO TO 65
+48    V = CMPLX(P1*RSCCURVE(R,NNMODEL,TYPE,SHAPEI,JPI),0D0)
+      GO TO 60
 C
 50    IF(SHAPE<=9) GO TO 70
 C                                deform previous potential :
@@ -1119,6 +1148,62 @@ C                                   Reid Soft-Core, tensor shape
 C                                   12 * Volume Gaussian e.g. for GPT force
       RETURN
       END
+c Radial formfactors for Reid-Soft-Core potential
+c *** -------------------------------------------
+      function rsccurve(r,nnmodel,ptype,shape,jpi)
+      implicit none
+      real*8 r,vc,vss,vls,vt,rsccurve
+      character*2 nntype,jpi
+      integer:: shape,ptype,nnmodel,idpar
+      real*8 eps
+      COMMON/CHOICE/IDPAR
+      parameter(eps=1e-6)
+
+!      write(*,*)'rsccurve:',nnmodel,ptype,shape,jpi
+
+      if (nnmodel.lt.0.or.nnmodel.gt.2) then
+         write(*,*) 'Invalid Reid NN model: ',nnmodel
+         stop 'RSCCURVE: invalid Reid NN model'
+      endif
+      if (jpi(1:1).lt.'0'.or.jpi(1:1).gt.'9'.or.
+     x    (jpi(2:2).ne.'+'.and.jpi(2:2).ne.'-')) then
+         write(*,*) 'Invalid Reid JPI: ',jpi
+         stop 'RSCCURVE: invalid JPI'
+      endif
+      if (r.lt.eps) r=eps
+      vc=0; vss=0; vls=0; vt=0
+      select case(shape)
+         case(5) ! PN
+         nntype='PN';
+
+         case(6) ! NN, PP
+         nntype='PP'
+         case default
+!         write(*,*)'rsccurve: shape=',shape
+         stop
+      end select
+
+
+      IDPAR=NNMODEL
+!      print*,'rsccurve:calling reid jpi=',jpi
+      call REIDSC3(R,nntype,JPI,VC,VSS,VLS,VT)
+      select case (ptype)
+       case(1) ! volume
+       RSCCURVE=VC
+       case(8) ! central spin.spin
+       RSCCURVE=VSS
+       case(3,4) ! spin.orbit
+!       RSCCURVE=0.5 * VLS * (4*R/2.000)
+       RSCCURVE=0.5 * VLS
+       case(7)   ! tensor
+       RSCCURVE=12*VT
+       case default
+       write(*,*)'TYPE=',PTYPE,' NOT VALID FOR RSC!'
+       STOP
+      end select
+      end function
+
+
       SUBROUTINE SSCC(R,V3P0,V1P1,V3P1,V3P2,V1D2,V3D2,V1S0,V3S1,V3S3D,
      1V3D1,V3P3F,V3F2)
       IMPLICIT REAL*8(A-H,O-Z)
@@ -1321,10 +1406,196 @@ C     ******************************************************************
 *
 *
 *
+      SUBROUTINE REIDSC3(R,TYPE,JPI,VC,VSS,VLS,VT)
+************************************************************************
+**    Reid soft core phenomenological potentials
+**    Version: July 1994
+**    E-mail: thefalg@sci.kun.nl
+**    Reference: Stoks et al. Phys.Rev. C49 (1994) June
+**             : Roderick V. Reid, Annals of Physics 50 (1968) 411
+**
+**    IDPAR=0: original 1968 version
+**          1: updated version, including one-pion-exchange with
+**             neutral-pion and charged-pion masses; coupling F^2=0.075.
+**             Tensor potential is regularized to equal zero at R=0
+**
+**    INPUT:  R       in fermi
+**    -----   TYPE    'PP', 'NP', 'PN', or 'NN' (character*2)
+**
+**    OUTPUT: VPOT    2x2 potential matrix in MeV on LSJ-basis
+**    ------
+**
+**    COMMON/CHOICE/IDPAR  has to be filled beforehand.
+**    COMMON/EMANHP/PHNAME has to be filled beforehand.
+**           PHNAME is character*3 and contains the name of the phase
+**           shift in the spectral notation.
+**           - singlets:           1S0  1P1  1D2  1F3  1G4 ...
+**           - triplets uncoupled: 3P0  3P1  3D2  3F3  3G4 ...
+**           - triplets coupled:        3C1  3C2  3C3  3C4 ...
+**             where 3C1 denotes 3S1 - epsilon1 - 3D1 channel
+**                   3C2 denotes 3P2 - epsilon2 - 3F2 channel ...
+************************************************************************
+      IMPLICIT REAL*8 (A-H,O-Z)
+      CHARACTER PHNAME*3,PHNAM0*3, TYPE*2,TYP0*2
+      PARAMETER(IPTMAX=2000)
+      INTEGER SPIN
+      LOGICAL FIRST, CALC
+      REAL*8 VPOT(2,2)
+      CHARACTER*2 JPI
+      INTEGER L,J,PARNN
+      character*1 spd(12)
+      data spd /'S','P','D','F','G','H','I','J','K','L','M','N'/
+      REAL*8 VC0,VC1,VCAUX
+!      integer nnmodel
+      COMMON/EMANHP/PHNAME
+      COMMON/CHOICE/IDPAR
+      COMMON/POT9SV/POTMAT(IPTMAX,5),IPT
+      DATA ISO0/-1/, R0/-1D0/, PHNAM0/'***'/, TYP0/'XX'/, IDPAR0/-1/
+
+      SAVE FIRST,CALC, NCHAN,SPIN,L,J,ISO
+
+!      select case (nnmodel)
+!      case 0 ! Reid68
+!       IDPAR=0
+!      case 1 ! Nij 93
+!       IDPAR=1
+!      case default
+!       write(*,*)'NN model',nnmodel,'not valid!'
+!       stop
+!      end select
+
+!AMM
+      read(jpi(1:1),'(i1)') j
+!      write(*,*)'Parity:',jpi(2:2),' Jnn=',j
+      if (jpi(2:2).eq.'+') then
+            parnn=1
+      else
+            parnn=-1
+      endif
+
+      if (parnn*(-1)**J.gt.0) then ! natural parity
+        L=J
+        NCHAN=1
+        if (j.eq.0) THEN
+           phname='1S0'
+           spin=0
+           ISO=1
+          IF(IDPAR.EQ.0) CALL REID0(R,L,SPIN,J,NCHAN,ISO,TYPE,
+     &                            VPOT,VC,VLS,VT)
+          if(idpar.eq.1) call rreid93(r,'1S0',type,vpot,
+     &                            VC,VLS,VT)
+          IF(IDPAR.EQ.2) CALL REID1(R,L,SPIN,J,NCHAN,ISO,TYPE,
+     &                            VPOT,VC,VLS,VT)
+
+
+          return
+        else  ! j>0
+!        write(*,'("1",a1,i1,3x,"3",a1,i1)')
+!     &  spd(J+1),j,spd(j+1),j
+
+** type='PN'
+          IF (TYPE.EQ.'PN') THEN
+          SPIN=0
+          ISO=MOD(SPIN+L+1,2)
+          write(phname,'("1",a1,i1)') spd(l+1),j
+        IF(IDPAR.EQ.0) CALL REID0(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT,
+     &                            VC0,VLS,VT)
+        IF(IDPAR.EQ.2) CALL REID1(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT,
+     &                            VC0,VLS,VT)
+        if(idpar.eq.1) call rreid93(r,phname,type,vpot,
+     &                            VC0,VLS,VT)
+
+          SPIN=1
+          ISO=MOD(SPIN+L+1,2)
+          write(phname,'("3",a1,i1)') spd(l+1),j
+         IF(IDPAR.EQ.0) CALL REID0(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT,
+     &                            VC1,VLS,VT)
+         IF(IDPAR.EQ.2) CALL REID1(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT,
+     &                            VC1,VLS,VT)
+        if(idpar.eq.1) call rreid93(r,phname,type,vpot,
+     &                            VC1,VLS,VT)
+
+         VC =0.25*VC0+0.75*VC1
+         VSS=VC1- VC0
+
+** type='PP' (T=1)
+         ELSE ! TYPE=PP OR NN
+           ISO=1
+           NCHAN=1
+           IF ((-1)**L.GT.0) THEN
+             SPIN=0
+             write(phname,'("1",a1,i1)') spd(l+1),j
+           ELSE
+             SPIN=1
+             write(phname,'("3",a1,i1)') spd(l+1),j
+           ENDIF
+        IF(IDPAR.EQ.0) CALL REID0(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT,
+     &                            VCAUX,VLS,VT)
+        IF(IDPAR.EQ.2) CALL REID1(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT,
+     &                            VCAUX,VLS,VT)
+        if(idpar.eq.1) call rreid93(r,phname,type,vpot,
+     &                            VCAUX,VLS,VT)
+         if ((-1)**L.GT.0) THEN
+            VC=0.25*VCAUX; VSS=-VCAUX
+         else
+            VC=0.75*VCAUX; VSS=VCAUX
+         endif
+
+         ENDIF ! TYPE
+         endif ! J>0
+      else ! unnatural parity -> coupled states
+        if (j.eq.0) then
+            phname='3P0'
+            nchan=1
+            l=1
+            spin=1
+        else
+            write(phname,'("3C",I1)') j
+            nchan=2
+            l=j-1
+            spin=1
+        endif
+        ISO=MOD(SPIN+L+1,2)
+        IF(IDPAR.EQ.0) CALL REID0(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT,
+     &                            VC,VLS,VT) ! AMoro
+        IF(IDPAR.EQ.2) CALL REID1(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT,
+     &                            VC,VLS,VT) ! AMoro
+        if(idpar.eq.1) call rreid93(r,phname,type,vpot,
+     &                            VC,VLS,VT)
+
+        VSS=0
+      endif
+      RETURN
+      END
+
+
+*From martr@sci.kun.nl Wed Jul  6 17:12:04 1994
+*Received: from wn1.sci.kun.nl by marie.ph.surrey.ac.uk; Wed, 6 Jul 94 17:11:55 BST
+*Received: from wn2.sci.kun.nl by wn1.sci.kun.nl  via wn2.sci.kun.nl [131.174.80.2] with SMTP
+*       id SAA26945 (8.6.9/2.2 for <I.Thompson@ph.surrey.ac.uk>); Wed, 6 Jul 1994 18:14:02 +0200
+*Message-Id: <199407061614.SAA26945@wn1.sci.kun.nl>
+*To: Ian Thompson <I.Thompson@ph.surrey.ac.uk>
+*Subject: Re: Rread93.f fails to compile
+*Date: Wed, 06 Jul 1994 18:14:01 +0200
+*From: Mart Rentmeester <martr@sci.kun.nl>
+*Status: R
+*
+*
+*Dear dr. Thompson,
+*
+*This is a new version of Rreid93.f. I hope I have now removed all errors.
+*
+*regards,
+*
+*Mart Rentmeester
+*
+*
+*
+! AMoro
       SUBROUTINE REIDSC(R,TYPE,VPOT)
 ************************************************************************
 **    Reid soft core phenomenological potentials
-**    Version: July 1994 
+**    Version: July 1994
 **    E-mail: thefalg@sci.kun.nl
 **    Reference: Stoks et al. Phys.Rev. C49 (1994) June
 **             : Roderick V. Reid, Annals of Physics 50 (1968) 411
@@ -1375,21 +1646,24 @@ C     ******************************************************************
         IF(NCHAN.EQ.2) L=J-1
         ISO=MOD(SPIN+L+1,2)
       ENDIF
- 
+
+
       IF(NOWRIT.EQ.1) THEN
 ***     Potential is not stored in POTMAT
-        IF(IDPAR.EQ.0) CALL REID0(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT)
-        IF(IDPAR.EQ.1) CALL REID1(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT)
+        IF(IDPAR.EQ.0) CALL REID0(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT,
+     &                            VC,VLS,VT) ! AMoro
+        IF(IDPAR.EQ.1) CALL REID1(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT,
+     &                            VC,VLS,VT) ! AMoro
         GOTO 13
       ENDIF
- 
+
       IF(IDPAR.NE.IDPAR0 .OR. TYPE.NE.TYP0 .OR. PHNAME.NE.PHNAM0
      .   .OR. ISO.NE.ISO0) FIRST=.TRUE.
       IF(FIRST) THEN
         CALC=.TRUE.
         IPT=1
       ENDIF
- 
+
       IF(.NOT.FIRST .AND. R.LT.R0) THEN
         CALC=.FALSE.
         IPT=1
@@ -1417,8 +1691,10 @@ C     ******************************************************************
    12   WRITE(6,*)'*** REIDSC: stored grid file differs with input'
         STOP
       ELSE
-        IF(IDPAR.EQ.0) CALL REID0(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT)
-        IF(IDPAR.EQ.1) CALL REID1(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT)
+        IF(IDPAR.EQ.0) CALL REID0(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT,
+     &                            VC,VLS,VT) ! AMoro
+        IF(IDPAR.EQ.1) CALL REID1(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT,
+     &                            VC,VLS,VT) ! AMoro
         POTMAT(IPT,1) = R
         POTMAT(IPT,2) = VPOT(1,1)
         POTMAT(IPT,3) = VPOT(1,2)
@@ -1430,11 +1706,11 @@ C     ******************************************************************
             STOP
         ENDIF
       ENDIF
- 
+
    13 RETURN
       END
 ************************************************************************
-      SUBROUTINE REID0(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT)
+      SUBROUTINE REID0(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT,VC,VLS,VT)
 C*       Reference : Roderick V. Reid, Annals of Physics 50 (1968) 411.
 C*       Extension to J>2 waves : Day, Phys. Rev. C24 (1981) 1203.
       IMPLICIT REAL*8 (A-H,O-Z)
@@ -1453,16 +1729,23 @@ C*       Extension to J>2 waves : Day, Phys. Rev. C24 (1981) 1203.
 **    Nucleon masses, PDG 1990
       PROTM = 938.27231D0
       NEUTM = 939.56563D0
- 
+
       RM = 938.903D0
       H = 10.463D0
       AMU = 0.7D0
+      VC = 0D0
+      VLS = 0D0
+      VT = 0D0
+      VPOT(1,1) = 0D0
+      VPOT(1,2) = 0D0
+      VPOT(2,1) = 0D0
+      VPOT(2,2) = 0D0
       IF(TYPE.EQ.'PP') SCALE=RM/PROTM
       IF(TYPE.EQ.'NN') SCALE=RM/NEUTM
       IF(TYPE.EQ.'NP'.OR. TYPE.EQ.'PN')
      .  SCALE = RM/(2D0*PROTM*NEUTM/(PROTM+NEUTM))
       X = AMU*R
- 
+
       IF(J.GE.6 .AND. SPIN.EQ.0) THEN
 **      The singlet higher J partial waves :
         IF(ISO.EQ.0) VPOT(1,1) =
@@ -1501,12 +1784,13 @@ C*       Extension to J>2 waves : Day, Phys. Rev. C24 (1981) 1203.
      .                   (16D0+8D0/X+2D0/X/X)*E4(X) ) + 3133.04D0*E6(X)
 **      Triplet isospin 0 coupled :
         ELSEIF(PHNAME.EQ.'3C1') THEN
-C         VC = -H*E1(X) + 105.468D0*E2(X) - 3187.8D0*E4(X) +
-C    .          9924.3D0*E6(X)
-C         VT = -H * ((1D0+3D0/X+3D0/X/X)*E1(X) - (12D0/X+3D0/X/X)*E4(X))
-C    .        + 351.77D0*E4(X) - 1673.5D0*E6(X)
-C         VLS = 708.91D0*E4(X) - 2713.1D0*E6(X)
-**        We use the alternate version (to have a correct deuteron)
+c         VC = -H*E1(X) + 105.468D0*E2(X) - 3187.8D0*E4(X) +
+c     .          9924.3D0*E6(X)
+c         VT = -H * ((1D0+3D0/X+3D0/X/X)*E1(X) - (12D0/X+3D0/X/X)*E4(X))
+c     .        + 351.77D0*E4(X) - 1673.5D0*E6(X)
+c         VLS = 708.91D0*E4(X) - 2713.1D0*E6(X)
+! Commented by AMoro
+c**        We use the alternate version (to have a correct deuteron)
           VC = -H*E1(X) + 102.012D0*E2(X) - 2915.0D0*E4(X) +
      .          7800.0D0*E6(X)
           VT = -H * ((1D0+3D0/X+3D0/X/X)*E1(X) - (12D0/X+3D0/X/X)*E4(X))
@@ -1555,7 +1839,7 @@ C         VLS = 708.91D0*E4(X) - 2713.1D0*E6(X)
           IF(PHNAME.EQ.'3C4') VLS = -1037.05D0*E6(X)
         ENDIF
       ENDIF
- 
+
  100  IF(NCHAN.EQ.2) THEN
         VPOT(1,1) = VC - 2D0*(J-1)/(2*J+1)*VT + (J-1)*VLS
         VPOT(2,2) = VC - 2D0*(J+2)/(2*J+1)*VT - (J+2)*VLS
@@ -1565,11 +1849,14 @@ C         VLS = 708.91D0*E4(X) - 2713.1D0*E6(X)
         VPOT(2,1) = VPOT(1,2)
       ENDIF
       VPOT(1,1) = SCALE*VPOT(1,1)
- 
+
+      if (nchan.eq.1) vc=vpot(1,1) ! AMoro
+
       RETURN
       END
 ************************************************************************
-      SUBROUTINE REID1(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT)
+      SUBROUTINE REID1(R,L,SPIN,J,NCHAN,ISO,TYPE,VPOT,
+     &                 VC,VLS,VT)
 C*      This subroutine calculates the Nijmegen version of the REID pot.
 C*      It uses regularized (!) Yukawa functions.
       IMPLICIT REAL*8 (A-H,O-Z)
@@ -1592,7 +1879,7 @@ C*      It uses regularized (!) Yukawa functions.
      4, .0913746D0,-.1274773D2, .1458600D3,-.6432461D3, .1022217D4
      5,-.0461640D0, .7950192D1,-.1925573D1, .5066234D2, .83598955D1/
       SAVE A,B
- 
+
       Y(N,M,X) = FDEXP(-N*X)/X
      .         - FDEXP(-M*X)/X*(1D0+(M**2-N**2)*X/(2D0*M))
       YP(N,M,X)= FDEXP(-N*X)/X
@@ -1603,7 +1890,14 @@ C*      It uses regularized (!) Yukawa functions.
       Z(N,M,X) = FDEXP(-N*X)/X*(1D0+3D0/(N*X)+3D0/(N*X)**2)
      .         - FDEXP(-M*X)/X*(1D0+3D0/(M*X)+3D0/(M*X)**2)*M**2/N**2
      .         - FDEXP(-M*X)*(1D0+1D0/(M*X))*M*(M**2-N**2)/(2D0*N**2)
- 
+
+      VC = 0D0
+      VLS = 0D0
+      VT = 0D0
+      VPOT(1,1) = 0D0
+      VPOT(1,2) = 0D0
+      VPOT(2,1) = 0D0
+      VPOT(2,2) = 0D0
       IF(ICAL.EQ.0) THEN
         DO 1 I1=1,5
           DO 1 I2=1,5
@@ -1611,7 +1905,7 @@ C*      It uses regularized (!) Yukawa functions.
   1         B(I1,I2)=PARSNP(I2,I1)
         ICAL=1
       ENDIF
- 
+
       X0 = PIOM /HBC * R
       XC = PIOMC/HBC * R
       VSPIS= F0PI*(PIOM/PIOMS)**2*PIOM/3D0*YP(1,8,X0)
@@ -1627,7 +1921,7 @@ C*      It uses regularized (!) Yukawa functions.
       ENDIF
       PIOMM=(PIOM+2D0*PIOMC)/3D0
       X = PIOMM/HBC * R
- 
+
       IF(PHNAME.EQ.'1S0') THEN
         IF(TYPE.EQ.'PP' .OR. TYPE.EQ.'NN') THEN
           VPOT(1,1) = PIOMM * (A(1,1)*Y(2,8,X) + A(1,2)*Y(3,8,X)
@@ -1639,6 +1933,7 @@ C*      It uses regularized (!) Yukawa functions.
       ELSEIF(PHNAME.EQ.'1D2') THEN
         VPOT(1,1) = PIOMM * (A(2,1)*Y(4,8,X) + A(2,2)*Y(5,8,X)
      .             + A(2,3)*Y(6,8,X) )
+        write(*,*)'id2: vpot(1,1)=',vpot(1,1)
       ELSEIF(PHNAME.EQ.'1G4') THEN
         VPOT(1,1) = PIOMM * A(2,4)*Y(3,8,X)
       ELSEIF(PHNAME.EQ.'3P0') THEN
@@ -1711,27 +2006,41 @@ C*      It uses regularized (!) Yukawa functions.
           VPOT(2,1) = 6D0*DSQRT(J*(J+1)*1D0)/(2*J+1)*VT
         ENDIF
       ENDIF
- 
+
       IF(NCHAN.EQ.1) THEN
         IF(SPIN.EQ.0) THEN
           IF(L.EQ.0) VPOT(1,1) = VPOT(1,1) - 3D0*VSPIS
           IF(L.NE.0) VPOT(1,1) = VPOT(1,1) - 3D0*VSPI
+          VC=VPOT(1,1)
         ELSEIF(L.EQ.J) THEN
+          VC=VPOT(1,1)+VSPI ! AMM
+          VT=VTPI           ! AMM
           VPOT(1,1) = VPOT(1,1) + VSPI + 2D0*VTPI
         ELSEIF(PHNAME.EQ.'3P0') THEN
+          VC= VPOT(1,1)+VSPI
+          VT=VTPI
           VPOT(1,1) = VPOT(1,1) + VSPI - 2D0*(J+2)/(2*J+1)*VTPI
         ENDIF
+! AMoro
+!        VC=VPOT(1,1)
+!        write(*,*)'VC=',VC
       ELSE
         IF(L.EQ.0) VPOT(1,1) = VPOT(1,1)+VSPIS-2D0*(J-1)/(2*J+1)*VTPI
         IF(L.NE.0) VPOT(1,1) = VPOT(1,1)+VSPI -2D0*(J-1)/(2*J+1)*VTPI
         VPOT(2,2) = VPOT(2,2) + VSPI - 2D0*(J+2)/(2*J+1)*VTPI
         VPOT(1,2) = VPOT(1,2) + 6D0*DSQRT(J*(J+1)*1D0)/(2*J+1)*VTPI
         VPOT(2,1) = VPOT(2,1) + 6D0*DSQRT(J*(J+1)*1D0)/(2*J+1)*VTPI
+!! AMoro
+        IF(L.EQ.0) VC=VC + VSPIS
+        IF(L.NE.0) VC=VC + VSPI
+        VT=VT+VTPI
+c        VC=VPOT(1,1)+2D0*(J-1)/(2*J+1)*VTPI
+!!
       ENDIF
- 
+
       RETURN
       END
-  
+
 
 
 
@@ -1746,3 +2055,369 @@ C*      It uses regularized (!) Yukawa functions.
       ENDIF
       RETURN
       END
+      subroutine rreid93(r,name,type,vpot,
+     &                   VC,VLS,VT)        ! added by AMoro
+      implicit none
+
+      real*8  r,vpot(2,2)
+      character*2  type
+      character*3  name
+      character*12  large,small
+      integer  l,spin,j,nchan,iso
+      logical  first
+      real*8  ri,rj,vc,vt,vls,vtpi,x,x0,xc,mpi,vspi,vspis
+      real*8  r1,r2,r3,r4,r6
+      real*8  f0pi,fcpi,hbc,mpi0,mpic,mpis
+      real*8  a(5,5),b(5,5),parspp(5,5),parsnp(5,5)
+      real*8  r93_y,r93_yp,r93_w,r93_z
+
+      save a,b
+
+      data f0pi /0.075d0/
+      data fcpi /0.075d0/
+      data hbc /197.327053d0/
+      data mpi0 /134.9739d0/
+      data mpic /139.5675d0/
+      data mpis /139.5675d0/
+      data r1 /1.0d0/
+      data r2 /2.0d0/
+      data r3 /3.0d0/
+      data r4 /4.0d0/
+      data r6 /6.0d0/
+      data first /.true./
+      data large /'CSPDFGHIKLMN'/
+      data small /'cspdfghiklmn'/
+      data parspp
+     ./ 0.1756084d0,-0.1414234d2, 0.1518489d3,-0.6868230d3, 0.1104157d4,
+     . -0.4224976d2, 0.2072246d3,-0.3354364d3,-0.1989250d1,-0.6178469d2,
+     .  0.2912845d2, 0.1511690d3, 0.8151964d1, 0.5832103d2,-0.2074743d2,
+     . -0.5840566d0,-0.1029310d2, 0.2263391d2, 0.2316915d2,-0.1959172d1,
+     . -0.2608488d1, 0.1090858d2,-0.4374212d0,-0.2148862d2,-0.6584788d0/
+      data parsnp
+     ./-0.2234989d2, 0.2551761d3,-0.1063549d4, 0.1609196d4,-0.3505968d1,
+     . -0.4248612d1,-0.5352001d1, 0.1827642d3,-0.3927086d3, 0.5812273d2,
+     . -0.2904577d1, 0.3802497d2, 0.3395927d0, 0.8318097d0, 0.1923895d1,
+     .  0.0913746d0,-0.1274773d2, 0.1458600d3,-0.6432461d3, 0.1022217d4,
+     . -0.0461640d0, 0.7950192d1,-0.1925573d1, 0.5066234d2, 0.8359896d1/
+
+*     The parameters
+      vc=0d0
+      vls=0d0
+      vt=0d0
+      if (first) then
+          do j=1,5
+          do l=1,5
+              a(j,l) = parspp(l,j)
+              b(j,l) = parsnp(l,j)
+          enddo
+          enddo
+          first = .false.
+      endif
+
+*     Determine the quantumnumbers
+      do l=1,12
+          if (name(2:2).eq.small(l:l)) name(2:2) = large(l:l)
+      enddo
+      nchan = 1
+      if (name(2:2).eq.'C') nchan = 2
+      if (name(1:1).eq.'1') spin = 0
+      if (name(1:1).eq.'3') spin = 1
+      read(name,'(2x,i1)') j
+      l = j
+      if (name.eq.'3P0') l = 1
+      if (nchan.eq.2) l = j - 1
+      iso = mod(spin+l+1,2)
+
+      ri = real(iso)
+      rj = real(j)
+
+*     OPE potential
+      x0    = mpi0/hbc * r
+      vspis = f0pi*(mpi0/mpis)**2*mpi0/r3*r93_yp(1,8,x0)
+      vspi  = f0pi*(mpi0/mpis)**2*mpi0/r3*r93_y(1,8,x0)
+      vtpi  = f0pi*(mpi0/mpis)**2*mpi0/r3*r93_z(1,8,x0)
+      if (type.eq.'NP' .or. type.eq.'PN') then
+          xc    = mpic/hbc * r
+          vspis = (r4*ri-r2)*fcpi*(mpic/mpis)**2*mpic/r3*r93_yp(1,8,xc)
+     .            - vspis
+          vspi  = (r4*ri-r2)*fcpi*(mpic/mpis)**2*mpic/r3*r93_y(1,8,xc)
+     .            - vspi
+          vtpi  = (r4*ri-r2)*fcpi*(mpic/mpis)**2*mpic/r3*r93_z(1,8,xc)
+     .            - vtpi
+      endif
+
+*     Start clean
+      vpot(1,1) = 0.0d0
+      vpot(1,2) = 0.0d0
+      vpot(2,1) = 0.0d0
+      vpot(2,2) = 0.0d0
+
+*     Non-OPE contribution to the potential
+      mpi = (mpi0 + r2*mpic)/r3
+      x = mpi/hbc * r
+
+      if (name.eq.'1S0') then
+          if (type.eq.'PP' .or. type.eq.'NN') then
+              vpot(1,1) =   a(1,1)*r93_y(2,8,x)
+     .                    + a(1,2)*r93_y(3,8,x)
+     .                    + a(1,3)*r93_y(4,8,x)
+     .                    + a(1,4)*r93_y(5,8,x)
+     .                    + a(1,5)*r93_y(6,8,x)
+          elseif (type.eq.'NP' .or. type.eq.'PN') then
+              vpot(1,1) =   b(1,1)*r93_y(3,8,x)
+     .                    + b(1,2)*r93_y(4,8,x)
+     .                    + b(1,3)*r93_y(5,8,x)
+     .                    + b(1,4)*r93_y(6,8,x)
+          endif
+      elseif (name.eq.'1D2') then
+          vpot(1,1) =   a(2,1)*r93_y(4,8,x)
+     .                + a(2,2)*r93_y(5,8,x)
+     .                + a(2,3)*r93_y(6,8,x)
+      elseif (name.eq.'1G4') then
+          vpot(1,1) =   a(2,4)*r93_y(3,8,x)
+      elseif (name.eq.'3P0') then
+          vpot(1,1) =   a(3,1)*r93_y(3,8,x)
+     .                + a(3,2)*r93_y(5,8,x)
+     .                + a(2,5)*r93_z(3,8,x)/r3
+      elseif (name.eq.'3P1') then
+          vpot(1,1) =   a(3,3)*r93_y(3,8,x)
+     .                + a(3,4)*r93_y(5,8,x)
+     .                + a(3,5)*r93_z(3,8,x)/r3
+      elseif (name.eq.'3F3') then
+          vpot(1,1) =   a(4,5)*r93_y(3,8,x)
+      elseif (name.eq.'3C2' .or. name.eq.'3C4') then
+          vc =  a(4,1)*r93_y(3,8,x)
+     .        + a(4,2)*r93_y(4,8,x)
+     .        + a(4,3)*r93_y(5,8,x)
+     .        + a(4,4)*r93_y(6,8,x)
+          vt = ( a(5,1)*r93_z(4,8,x) + a(5,2)*r93_z(6,8,x) )/r3
+          if (name.eq.'3C2') vls = a(5,3)*r93_w(3,8,x) +
+     .                             a(5,4)*r93_w(5,8,x)
+          if (name.eq.'3C4') vls = a(5,5)*r93_w(3,8,x)
+          vpot(1,1) = vc + (rj-r1)*vls - r2*(rj-r1)/(r2*rj+r1)*vt
+          vpot(2,2) = vc - (rj+r2)*vls - r2*(rj+r2)/(r2*rj+r1)*vt
+          vpot(1,2) = r6*sqrt(rj*(rj+r1))/(r2*rj+r1)*vt
+          vpot(2,1) = vpot(1,2)
+      elseif (name.eq.'1P1') then
+          vpot(1,1) =   b(2,1)*r93_y(3,8,x)
+     .                + b(2,2)*r93_y(4,8,x)
+     .                + b(2,3)*r93_y(5,8,x)
+     .                + b(2,4)*r93_y(6,8,x)
+      elseif (name.eq.'1F3') then
+          vpot(1,1) =   b(1,5)*r93_y(3,8,x)
+     .                + b(2,5)*r93_y(5,8,x)
+      elseif (name.eq.'3D2') then
+          vpot(1,1) =   b(3,1)*r93_y(3,8,x)
+     .                + b(3,2)*r93_y(5,8,x)
+     .                + b(3,3)*r93_z(3,8,x)/r3
+      elseif (name.eq.'3G4') then
+          vpot(1,1) =   b(3,4)*r93_y(3,8,x)
+      elseif (name.eq.'3C1' .or. name.eq.'3C3') then
+          vc =  b(4,1)*r93_y(2,8,x)
+     .        + b(4,2)*r93_y(3,8,x)
+     .        + b(4,3)*r93_y(4,8,x)
+     .        + b(4,4)*r93_y(5,8,x)
+     .        + b(4,5)*r93_y(6,8,x)
+          vt = ( b(3,5)*r93_z(4,8,x) + b(5,5)*r93_z(6,8,x) )/r3
+          if (name.eq.'3C1') vls = b(5,1)*r93_w(3,8,x) +
+     .                             b(5,2)*r93_w(5,8,x)
+          if (name.eq.'3C3') vls = b(5,3)*r93_w(3,8,x) +
+     .                             b(5,4)*r93_w(5,8,x)
+          vpot(1,1) = vc + (rj-r1)*vls - r2*(rj-r1)/(r2*rj+r1)*vt
+          vpot(2,2) = vc - (rj+r2)*vls - r2*(rj+r2)/(r2*rj+r1)*vt
+          vpot(1,2) = r6*sqrt(rj*(rj+r1))/(r2*rj+r1)*vt
+          vpot(2,1) = vpot(1,2)
+!          write(*,*)'3C1:vc,vls,vt',vc,vls,vt
+      elseif (spin.eq.0) then
+*         j >= 5, spin = 0
+          if (iso.eq.1) then
+              vpot(1,1) =  a(1,1)*r93_y(2,8,x)
+     .                   + a(1,2)*r93_y(3,8,x)
+     .                   + a(1,3)*r93_y(4,8,x)
+     .                   + a(1,4)*r93_y(5,8,x)
+     .                   + a(1,5)*r93_y(6,8,x)
+          elseif (iso.eq.0) then
+              vpot(1,1) =  b(2,1)*r93_y(3,8,x)
+     .                   + b(2,2)*r93_y(4,8,x)
+     .                   + b(2,3)*r93_y(5,8,x)
+     .                   + b(2,4)*r93_y(6,8,x)
+          endif
+      elseif (spin.eq.1) then
+*         j >= 5, spin = 1
+          if (iso.eq.1) then
+              vc =  a(4,1)*r93_y(3,8,x)
+     .            + a(4,2)*r93_y(4,8,x)
+     .            + a(4,3)*r93_y(5,8,x)
+     .            + a(4,4)*r93_y(6,8,x)
+              vt = ( a(5,1)*r93_z(4,8,x) + a(5,2)*r93_z(6,8,x) )/r3
+          elseif (iso.eq.0) then
+              vc =  b(4,1)*r93_y(2,8,x)
+     .            + b(4,2)*r93_y(3,8,x)
+     .            + b(4,3)*r93_y(4,8,x)
+     .            + b(4,4)*r93_y(5,8,x)
+     .            + b(4,5)*r93_y(6,8,x)
+              vt = ( b(3,5)*r93_z(4,8,x) + b(5,5)*r93_z(6,8,x) )/r3
+          endif
+          if (nchan.eq.1) then
+              if (l.eq.(j-1)) vpot(1,1) = vc - r2*(rj-r1)/(r2*rj+r1)*vt
+              if (l.eq. j)    vpot(1,1) = vc + r2*vt
+              if (l.eq.(j+1)) vpot(1,1) = vc - r2*(rj+r2)/(r2*rj+r1)*vt
+          elseif (nchan.eq.2) then
+              vpot(1,1) = vc - r2*(rj-r1)/(r2*rj+r1)*vt
+              vpot(2,2) = vc - r2*(rj+r2)/(r2*rj+r1)*vt
+              vpot(1,2) = r6*sqrt(rj*(rj+r1))/(r2*rj+r1)*vt
+              vpot(2,1) = vpot(1,2)
+          endif
+      endif
+      vpot(1,1) = mpi * vpot(1,1)
+      vpot(1,2) = mpi * vpot(1,2)
+      vpot(2,1) = mpi * vpot(2,1)
+      vpot(2,2) = mpi * vpot(2,2)
+
+*     All together
+      if (nchan.eq.1) then
+          if (spin.eq.0) then
+              if (l.eq.0) then
+                  vpot(1,1) = vpot(1,1) - r3*vspis
+              else
+                  vpot(1,1) = vpot(1,1) - r3*vspi
+              endif
+              vc=vpot(1,1) ! AMoro
+          elseif (l.eq.j) then
+              vc=vpot(1,1)+vspi  ! AMoro
+              vt=vtpi            ! AMoro
+              vpot(1,1) = vpot(1,1) + vspi + r2*vtpi
+          elseif (name.eq.'3P0') then
+              vc=vpot(1,1) + vspi ! AMoro
+              vt=vtpi             ! AMoro
+              vpot(1,1) = vpot(1,1) + vspi - r2*(rj+r2)/(r2*rj+r1)*vtpi
+          endif
+      elseif (nchan.eq.2) then
+          vls=mpi*vls                  ! AMoro
+          vt= mpi*vt+vtpi           ! Amoro
+          if (l.eq.0) then
+              vc= mpi*vc + vspis  ! AMoro
+              vpot(1,1) = vpot(1,1) + vspis - r2*(rj-r1)/(r2*rj+r1)*vtpi
+          else
+              vc= mpi*vc + vspi  ! AMoro
+              vpot(1,1) = vpot(1,1) + vspi - r2*(rj-r1)/(r2*rj+r1)*vtpi
+          endif
+          vpot(2,2) = vpot(2,2) + vspi - r2*(rj+r2)/(r2*rj+r1)*vtpi
+          vpot(1,2) = vpot(1,2) + r6*sqrt(rj*(rj+r1))/(r2*rj+r1)*vtpi
+          vpot(2,1) = vpot(1,2)
+      endif
+
+
+      end
+
+************************************************************************
+
+      function r93_y(in,im,x)
+
+      implicit none
+
+      integer  in,im
+      real*8  x,r93_y
+      real*8  n,m,r1,r2
+      data r1 /1.0d0/
+      data r2 /2.0d0/
+
+      n = real(in)
+      m = real(im)
+
+      if (x < 1.0d-4) then
+          r93_y = - n + m/r2 + n*n/(r2*m)
+      else
+          r93_y = exp(-n*x)/x - exp(-m*x)/x*(r1+(m*m-n*n)*x/(r2*m))
+      endif
+
+      end
+
+************************************************************************
+
+      function r93_yp(in,im,x)
+
+      implicit none
+
+      integer  in,im
+      real*8  x,r93_yp
+      real*8  n,m,n2,m2,d,r1,r2
+      data r1 /1.0d0/
+      data r2 /2.0d0/
+
+      n  = real(in)
+      m  = real(im)
+      n2 = n*n
+      m2 = m*m
+
+      if (x < 1.0d-4) then
+          d  = m*(m2-n2)/(r2*n2)
+          r93_yp = - n + m - d + x*(n2/r2 + m2/r2 + m*d)
+      else
+          r93_yp = exp(-n*x)/x - exp(-m*x)/x*(r1+(m2-n2)*m*x/(r2*n2))
+      endif
+
+      end
+
+************************************************************************
+
+      function r93_w(in,im,x)
+
+      implicit none
+
+      integer  in,im
+      real*8  x,r93_w
+      real*8  n,m,n2,m2,x2,r1,r2,r3,r6,r8
+      data r1 /1.0d0/
+      data r2 /2.0d0/
+      data r3 /3.0d0/
+      data r6 /6.0d0/
+      data r8 /8.0d0/
+
+      n  = real(in)
+      m  = real(im)
+      n2 = n*n
+      m2 = m*m
+
+      if (x < 1.0d-4) then
+          r93_w =    (r2*n - r3*m + m2*m/n2)/r6 +
+     .             x*(r2*m2 - n2 - m2*m2/n2)/r8
+      else
+          x2 = x*x
+          r93_w = exp(-n*x)/x*(r1/(n*x)+r1/(n2*x2))
+     .          - exp(-m*x)/x*(r1/(m*x)+r1/(m2*x2))*m2/n2
+     .          - exp(-m*x)/x*(m2-n2)/(r2*n2)
+      endif
+
+      end
+
+************************************************************************
+
+      function r93_z(in,im,x)
+
+      implicit none
+
+      integer  in,im
+      real*8  r93_z,x
+      real*8  n,m,n2,m2,x2,r1,r2,r3,r4,r8
+      data r1 /1.0d0/
+      data r2 /2.0d0/
+      data r3 /3.0d0/
+      data r4 /4.0d0/
+      data r8 /8.0d0/
+
+      n  = real(in)
+      m  = real(im)
+      n2 = n*n
+      m2 = m*m
+
+      if (x < 1.0d-4) then
+          r93_z = x*(n2 + r3*m2*m2/n2 - r4*m2)/r8
+      else
+          x2 = x*x
+          r93_z =  exp(-n*x)/x*(r1+r3/(n*x)+r3/(n2*x2))
+     .           - exp(-m*x)/x*(r1+r3/(m*x)+r3/(m2*x2))*m2/n2
+     .           - exp(-m*x)*(r1+r1/(m*x))*m*(m2-n2)/(r2*n2)
+      endif
+
+      end
