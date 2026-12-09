@@ -1886,6 +1886,10 @@ C
 C
 C      PADE ACCELERATION
 C      -----------------
+C     Exclude closed-channel S coefficients from the vector Pade norm.
+        DO C=1,NCH
+           IF(ECM(C,1).LT.0.) SMAT(C)=0.
+        ENDDO
         DO 470 C=1,NCH
 470     SRATIO(C) = SMAT(C)
       IF(PADE.GE.1)    CALL PAD(PADE,SMAT,NCH,ITNL,SPAD,MAXCH,MAXIT+2)
@@ -1903,7 +1907,6 @@ C               -----------------------------------------------------
          DIFF = ABS(SMAT(C) - SOMA(C,1)) * 100.
      X            * (2.*JTOTAL+5.)/(2.*JTMAX+5.)
          SAME(C) = DIFF.LE.1E-6
-         IF(ECM(C,1).LT.0.) SMAT(C)=0.  ! closed channels give no xs, but can still vary
          IF(WREQ.AND.DISC8.and.C<=NICH)  write(8,rec=C) PSI(1:N,C)
          IF(FRACT.GT.DIFF.OR.EXTRA(2,PART(C,1),EXCIT(C,1))) GO TO 490
             FRACT = DIFF
