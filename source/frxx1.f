@@ -1775,7 +1775,7 @@ c		Multichannel Log-Derivative method (Johnson 1973):
       else if(ccsolver.eq.2.and..not.REPEAT) then
 c        Homogeneous first pass with wave functions for SOURCE.
       CALL ERWIN_LOGDER_WF(PSI,NICH,WREQ,ECM(1,1),ECM(1,2),FORMF,NF,
-     X   FORMF,CH,REPEAT,EL,SMAT,LVAL,JVAL,JTARG,LL1,NCH,N,
+     X   FORMF,CH,REPEAT,EL,SMAT,LVAL,JVAL,JTARG,LL1,NCH,IEX,N,
      X   ECM(1,3),M,MD,TSTD,RENORM,AL,RERR,ICUTC,CDETR,LCERW1,
      X   LCERW2,CUTOFF,PTYPE,FIM,FIMD,LOCFIL,CFMAT,CGMAT,FCWFN,
      X   FJSWTCH,CRCRAT,CUTVAL,CLIST,NCLIST,NFLIST)
@@ -1783,8 +1783,8 @@ c        Homogeneous first pass with wave functions for SOURCE.
       else if(ccsolver.eq.2.and.REPEAT) then
 c        Inhomogeneous pass; reconstruct wave functions when required.
          CALL ERWIN_LOGDER_DRIVEN(SRC,PSI,NICH,WREQ,ECM(1,1),ECM(1,2),
-     X   FORMF,NF,FORMF,CH,REPEAT,EL,SMAT,LVAL,JVAL,JTARG,LL1,NCH,N,
-     X   ECM(1,3),M,MD,TSTD,RENORM,AL,RERR,ICUTC,CDETR,LCERW1,
+     X   FORMF,NF,FORMF,CH,REPEAT,EL,SMAT,LVAL,JVAL,JTARG,LL1,NCH,IEX,
+     X   N,ECM(1,3),M,MD,TSTD,RENORM,AL,RERR,ICUTC,CDETR,LCERW1,
      X   LCERW2,CUTOFF,PTYPE,FIM,FIMD,LOCFIL,CFMAT,CGMAT,FCWFN,
      X   FJSWTCH,CRCRAT,CUTVAL,CLIST,NCLIST,NFLIST)
 

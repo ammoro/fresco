@@ -178,11 +178,11 @@ nparameters,
 
 \noindent
 {\em Trace variables:}
-chans, listcc, treneg, cdetr, smats, prnono,
+chans, listcc, treneg, cdetr, smats, prnono, prkern,
 
 \noindent
 {\em Output details:}
-xstabl, nlpl, waves, lampl, veff, kfus, nfus, wdisk, bpm, melfil, cdcc, prnono, \\
+xstabl, nlpl, waves, lampl, veff, kfus, nfus, wdisk, bpm, melfil, cdcc, prnono, prkern, \\
 tmp
 
 
@@ -629,11 +629,17 @@ $K_{fi}(R_{f},D_{fi})$.  This is useful to determine if the parameters in the \&
 are adequate.  Decremented.
 
 \item[PRNONO] $>$ 0 : write the nonorthogonality kernels from
-\&Overlap kind=8 to {\tt fort.nono}.  The whitespace-separated columns
+\&Overlap kind=8 to {\tt NO.out}.  The whitespace-separated columns
 are the form-factor record offset, group, multipole, separation $R$,
 displacement, and real and imaginary parts of the kernel.  Each
 record-offset/group/multipole combination is a separate block; the file
 can be large for fine radial meshes.
+
+\item[PRKERN] $>$ 0 : write nonlocal transfer coupling kernels to
+{\tt kernels.out}.  The columns are the coupling number, destination and
+source channels, separation $R$, displacement, and real and imaginary
+parts of the kernel.  Each coupling/channel combination is a separate
+block.
 
 \item[WAVES]
   $\pm$1 or $\pm$3 : print out wave function solutions of the coupled

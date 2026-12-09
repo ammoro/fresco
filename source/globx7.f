@@ -72,8 +72,10 @@
 	module trace
 	integer chans,listcc,treneg,cdetr,smats,smatl,xstabl,nlpl,waves
      X         ,lampl,veff,kfus,wdisk,bpm,cdcc,prnono,nono_unit
-	logical nono_open
+     X         ,prkern,kern_unit
+	logical nono_open,kern_open
 	data prnono/0/,nono_open/.false./
+	data prkern/0/,kern_open/.false./
 	end module trace
 
 	module fresco1

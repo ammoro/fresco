@@ -1000,6 +1000,36 @@ C
       IF(DRY) GO TO 100
       IF(.NOT.PRES) NL = NL - 1
       IF(.NOT.PRES) GO TO 100
+      IF(PRKERN.GT.0.AND..NOT.KERN_OPEN) THEN
+         OPEN(NEWUNIT=KERN_UNIT,FILE='kernels.out',STATUS='REPLACE',
+     X        FORM='FORMATTED',ACTION='WRITE',IOSTAT=IOS)
+         IF(IOS.NE.0) THEN
+            WRITE(KO,*) 'KERNEL: cannot open kernels.out, IOSTAT=',IOS
+            STOP 'KERNEL cannot open kernels.out'
+         ENDIF
+         KERN_OPEN=.TRUE.
+         WRITE(KERN_UNIT,'(A)')
+     X      '# FRESCO nonlocal transfer coupling kernels'
+         WRITE(KERN_UNIT,'(A)')
+     X      '# CP TO FROM R_fm displacement_fm real imag'
+      ENDIF
+      IF(PRKERN.GT.0) THEN
+         WRITE(KERN_UNIT,'(A,3I8)') '# block CP TO FROM ',CP,D,C
+         DO I=2,NLL
+            RF=(I-1)*RINTO
+            DO J=1,NLO
+               IF(FFR) THEN
+                  WRITE(KERN_UNIT,'(3I8,4(1X,ES20.12))')
+     X                 CP,D,C,RF,DNL(J),FNL(I,J),0D0
+               ELSE
+                  WRITE(KERN_UNIT,'(3I8,4(1X,ES20.12))')
+     X                 CP,D,C,RF,DNL(J),DBLE(FNC(I,J)),
+     X                 DIMAG(FNC(I,J))
+               ENDIF
+            ENDDO
+         ENDDO
+         WRITE(KERN_UNIT,'(A)') ''
+      ENDIF
       IF(FFR) THEN
              WRITE(12) FNL
       ELSE
@@ -1070,15 +1100,15 @@ C     IF(.NOT.(NLPL.GT.0.AND.NL.LE.1)) GO TO 100
      2   .4679139346D0,.3607615730D0,.1713244924D0/, PI /3.14159D0/
       CALL CCTIME(IPTIME)
       IF(PRNONO.GT.0.AND.NONO.GT.0.AND..NOT.NONO_OPEN) THEN
-         OPEN(NEWUNIT=NONO_UNIT,FILE='fort.nono',STATUS='REPLACE',
+         OPEN(NEWUNIT=NONO_UNIT,FILE='NO.out',STATUS='REPLACE',
      X        FORM='FORMATTED',ACTION='WRITE',IOSTAT=IOS)
          IF(IOS.NE.0) THEN
-            WRITE(KO,*) 'QERNEL: cannot open fort.nono, IOSTAT=',IOS
-            STOP 'QERNEL cannot open fort.nono'
+            WRITE(KO,*) 'QERNEL: cannot open NO.out, IOSTAT=',IOS
+            STOP 'QERNEL cannot open NO.out'
          ENDIF
          NONO_OPEN=.TRUE.
          WRITE(NONO_UNIT,'(A)')
-     X      '# FRESCO kind=8 nonorthogonality overlap kernel'
+     X      '# FRESCO kind=8 nonorthogonality overlap kernels'
          WRITE(NONO_UNIT,'(A)')
      X      '# IFL IGG lambda R_fm displacement_fm real imag'
       ENDIF
@@ -2658,9 +2688,9 @@ c Recalculate FI(:,:)
       end subroutine        
 
 
-      SUBROUTINE ERWIN_LOGDER_CORE(INHOMG,DRIVEN,PSI,NICH,WREQ,ECM,
-     X  COEF,FORMF,NF,FORMFR,CH,REPEAT,EL,SMAT,L,JVAL,CORESP,LL1,
-     X  NEQS,N,H,M,MD,SCL,RENORM,AL,RE,IC,SHOW,SHSMAT,SMATEL,
+      SUBROUTINE ERWIN_LOGDER_CORE(INHOMG,DRIVEN,USE_CACHE,PSI,NICH,
+     X  WREQ,ECM,COEF,FORMF,NF,FORMFR,CH,REPEAT,EL,SMAT,L,JVAL,CORESP,
+     X  LL1,NEQS,IEX,N,H,M,MD,SCL,RENORM,AL,RE,IC,SHOW,SHSMAT,SMATEL,
      X  CUTOFF,PTYPE,FIM,FIMD,LOCFIL,CFMAT,CGMAT,FCWFN,FJSWTCH,
      X  CRCRAT,CUTVAL,CLIST,NCLIST,NFLIST)
       use io
@@ -2676,295 +2706,610 @@ c Recalculate FI(:,:)
       REAL*8 COEF(MAXCH),JVAL(MAXCH),CORESP(MAXCH)
       REAL*8 ECM(MAXCH),H(MAXCH),LL1(MAXCH)
       REAL*8 CFMAT(MAXCH,MAXCH,2),CGMAT(MAXCH,MAXCH,2),CRCRAT(MAXCH)
-      INTEGER EL,L(MAXCH),CUTOFF,SHOW
+      INTEGER EL,L(MAXCH),CUTOFF,SHOW,IEX
       INTEGER CUTVAL(MAXCH),NFLIST(MAXCH,MAXCH,MCLIST)
       INTEGER NCLIST(MAXCH,MAXCH),PTYPE(8,NF)
       LOGICAL SING,SHSMAT,SMATEL,FCWFN,FJSWTCH,REPEAT,LOCFIL
 
-      COMPLEX*16 Z(NEQS,NEQS), H2V(NEQS,NEQS), U(NEQS,NEQS)
-      COMPLEX*16 AMAT(NEQS,NEQS), BMAT(NEQS,NEQS)
-      COMPLEX*16 YMAT(NEQS,NEQS)
-      COMPLEX*16 INHOMG(*), DRIVE(NEQS), PSI(*), WAVE(NEQS)
-      COMPLEX*16 AFFINE(NEQS), AFFNEW(NEQS), AFFOLD(NEQS)
-      INTEGER IPIV(NEQS), INFO, NSTEP, ISTEP, I, K, J, NC, JF
-      INTEGER NICH, LUFIL, IOS, RECLEN
-      REAL*8 RI2, H2C_K, WN, RAD
-      LOGICAL DRIVEN, WREQ
+      COMPLEX*16 INHOMG(*),PSI(*)
+      INTEGER NICH,INFO,NSTEP,ISTEP,I,K,J,NC,JF,IODD,NODD
+      INTEGER IEXLIM,NB,NMAXH,NICH_C,NICH_S,IOS,RECL_B,RECL_U
+      REAL*8 RI2,WN,WN3,RAD,CACHE_BYTES,MAX_CACHE_BYTES
+      COMPLEX*16 H2VK,UINVK,UK,DRVK,BK,AFFK,YK,DENOM,RHSK,WK,WPK
+      COMPLEX*16 H2C_K,WN3C
+      LOGICAL DRIVEN,USE_CACHE,WREQ,BUILD_CACHE,IN_RAM
 
-      CZ = (0.0d0, 0.0d0)
-      CI = (0.0d0, 1.0d0)
-      ONEC = (1.0d0, 0.0d0)
-      RAD = 45.0d0 / ATAN(1.0d0)
-      AFFINE(:) = CZ
-      AFFOLD(:) = CZ
+C     Automatic local arrays for channel scalars
+      REAL*8 H2C(NEQS)
+      COMPLEX*16 H2V_D(NEQS),Z_S(NEQS),AFF_S_VEC(NEQS)
 
-      IF (WREQ) THEN
-         INQUIRE(IOLENGTH=RECLEN) AMAT, IPIV, AFFINE
-         OPEN(NEWUNIT=LUFIL,STATUS='SCRATCH',FORM='UNFORMATTED',
-     X        ACCESS='DIRECT',RECL=RECLEN,IOSTAT=IOS)
-         IF (IOS .NE. 0) THEN
-            WRITE(KO,*) 'ERWIN_LOGDER: cannot open wavefunction file,',
-     X                  ' IOSTAT=',IOS
-            CALL ABEND(4)
-         ENDIF
+C     Allocatable per-call arrays for coupled block and affine history
+      COMPLEX*16, ALLOCATABLE :: Z_C(:,:),H2V_C(:,:),U_C(:,:)
+      COMPLEX*16, ALLOCATABLE :: AMAT_C(:,:),BMAT_CUR(:,:),YMAT_C(:,:)
+      COMPLEX*16, ALLOCATABLE :: DRIVE_C(:),WAVE_C(:),TMP_C(:)
+      COMPLEX*16, ALLOCATABLE :: AFF_C_VEC(:),AFF_C_HIST(:,:)
+      COMPLEX*16, ALLOCATABLE :: AFF_S_HIST(:,:)
+      INTEGER, ALLOCATABLE :: IPIV_C(:)
+
+C     Persistent cache for homogeneous operators across REPEAT passes
+      LOGICAL, SAVE :: CACHED_VALID = .FALSE.
+      LOGICAL, SAVE :: CACHED_INRAM = .FALSE.
+      LOGICAL, SAVE :: CACHE_OPEN = .FALSE.
+      INTEGER, SAVE :: CACHED_NEQS = 0, CACHED_NB = 0, CACHED_NSTEP = 0
+      INTEGER, SAVE :: LU_BCACHE = -1, LU_UCACHE = -1
+      COMPLEX*16, ALLOCATABLE, SAVE :: BMAT_C(:,:,:),LU_U_C(:,:,:)
+      COMPLEX*16, ALLOCATABLE, SAVE :: ZEND_C(:,:),ZEND_S(:)
+      COMPLEX*16, ALLOCATABLE, SAVE :: B_S(:,:),UINV_S(:,:)
+      INTEGER, ALLOCATABLE, SAVE :: IPIV_U_C(:,:)
+
+      CZ=(0.0D0,0.0D0)
+      CI=(0.0D0,1.0D0)
+      ONEC=(1.0D0,0.0D0)
+      RAD=45.0D0/ATAN(1.0D0)
+      MAX_CACHE_BYTES=536870912.0D0
+
+      NSTEP=M-1
+      NODD=(NSTEP+1)/2
+      NMAXH=MAX(1,NSTEP-1)
+      IEXLIM=MIN(MAX(IEX,0),NEQS)
+      IF(IEXLIM.LE.1) THEN
+         NB=0
+      ELSE
+         NB=IEXLIM
       ENDIF
 
-      NSTEP = M - 1
-
-      ! Initialize Z_0 = 10^20 * I at origin (x=0)
-      Z(:, :) = CZ
-      DO K = 1, NEQS
-         Z(K, K) = DCMPLX(1.0d20, 0.0d0)
-         SMAT(K) = CZ
+      DO K=1,NEQS
+         SMAT(K)=CZ
+         H2C(K)=H(K)**2/COEF(K)
       ENDDO
 
-      IF (LOCFIL) REWIND 19
+      IF(USE_CACHE) THEN
+         BUILD_CACHE=(.NOT.REPEAT).OR.(.NOT.CACHED_VALID)
+     X               .OR.(CACHED_NEQS.NE.NEQS).OR.(CACHED_NB.NE.NB)
+     X               .OR.(CACHED_NSTEP.NE.NSTEP)
+      ELSE
+         BUILD_CACHE=.TRUE.
+      ENDIF
 
-      ! Radial propagation from step n=1 (I=2, r=h) to n=NSTEP (I=M, r=R_match)
-      DO 100 I = 2, M
-         ISTEP = I - 1
-         RI2 = 1.0d0 / DBLE(I - 1)**2
-         IF (LOCFIL) READ(19) FORMFR
+      IF(NB.GE.2) THEN
+         ALLOCATE(Z_C(NB,NB),AMAT_C(NB,NB),BMAT_CUR(NB,NB),
+     X            YMAT_C(NB,NB),DRIVE_C(NB),WAVE_C(NB),TMP_C(NB),
+     X            AFF_C_VEC(NB),IPIV_C(NB))
+         IF(BUILD_CACHE) ALLOCATE(H2V_C(NB,NB),U_C(NB,NB))
+         IF(WREQ.AND.DRIVEN) ALLOCATE(AFF_C_HIST(NB,NMAXH))
+      ENDIF
+      IF(NB.LT.NEQS.AND.WREQ.AND.DRIVEN) THEN
+         ALLOCATE(AFF_S_HIST(NMAXH,NB+1:NEQS))
+      ENDIF
 
-         ! Diagonal terms
-         DO K = 1, NEQS
-            C = CZ
-            IF (LOCFIL) THEN
-               DO NC = 1, NCLIST(K, K)
-                  JF = NFLIST(K, K, NC)
-                  IF (mod(PTYPE(6, JF), 2) .EQ. 0)
-     &               C = C + CLIST(K, K, NC) * FORMFR(JF)
-               ENDDO
-            ELSE
-               DO NC = 1, NCLIST(K, K)
-                  JF = NFLIST(K, K, NC)
-                  IF (mod(PTYPE(6, JF), 2) .EQ. 0)
-     &               C = C + CLIST(K, K, NC) * FORMF(I, JF)
-               ENDDO
+      IF(BUILD_CACHE) THEN
+         IF(USE_CACHE) THEN
+            IF(CACHE_OPEN) THEN
+               CLOSE(LU_BCACHE)
+               CLOSE(LU_UCACHE)
+               CACHE_OPEN=.FALSE.
             ENDIF
-            H2C_K = H(K)**2 / COEF(K)
-            H2V(K, K) = -LL1(K)*RI2 + (-ECM(K) + C) * H2C_K
-         ENDDO
+            IF(NB.LT.NEQS) THEN
+               IF(ALLOCATED(B_S)) THEN
+                  IF(SIZE(B_S,1).NE.NSTEP.OR.SIZE(B_S,2).NE.NEQS)
+     X               DEALLOCATE(B_S,UINV_S,ZEND_S)
+               ENDIF
+               IF(.NOT.ALLOCATED(B_S))
+     X            ALLOCATE(B_S(NSTEP,NEQS),UINV_S(NODD,NEQS),
+     X                     ZEND_S(NEQS))
+            ENDIF
+            IF(NB.GE.2) THEN
+               CACHE_BYTES=(DBLE(NB)*DBLE(NB)*(DBLE(NSTEP)+DBLE(NODD)))
+     X                     *16.0D0+DBLE(NB)*DBLE(NODD)*4.0D0
+               IN_RAM=(CACHE_BYTES.LE.MAX_CACHE_BYTES)
+               IF(ALLOCATED(ZEND_C)) THEN
+                  IF(SIZE(ZEND_C,1).NE.NB) DEALLOCATE(ZEND_C)
+               ENDIF
+               IF(.NOT.ALLOCATED(ZEND_C)) ALLOCATE(ZEND_C(NB,NB))
+               IF(IN_RAM) THEN
+                  IF(ALLOCATED(BMAT_C)) THEN
+                     IF(SIZE(BMAT_C,1).NE.NB.OR.
+     X                  SIZE(BMAT_C,3).NE.NSTEP)
+     X                  DEALLOCATE(BMAT_C,LU_U_C,IPIV_U_C)
+                  ENDIF
+                  IF(.NOT.ALLOCATED(BMAT_C))
+     X               ALLOCATE(BMAT_C(NB,NB,NSTEP),LU_U_C(NB,NB,NODD),
+     X                        IPIV_U_C(NB,NODD))
+               ELSE
+                  IF(ALLOCATED(BMAT_C))
+     X               DEALLOCATE(BMAT_C,LU_U_C,IPIV_U_C)
+                  INQUIRE(IOLENGTH=RECL_B) BMAT_CUR
+                  OPEN(NEWUNIT=LU_BCACHE,STATUS='SCRATCH',
+     X                 FORM='UNFORMATTED',ACCESS='DIRECT',
+     X                 RECL=RECL_B,IOSTAT=IOS)
+                  IF(IOS.NE.0) THEN
+                     WRITE(KO,*) 'ERWIN_LOGDER: cannot open B cache,',
+     X                           ' IOSTAT=',IOS
+                     CALL ABEND(4)
+                  ENDIF
+                  INQUIRE(IOLENGTH=RECL_U) AMAT_C,IPIV_C
+                  OPEN(NEWUNIT=LU_UCACHE,STATUS='SCRATCH',
+     X                 FORM='UNFORMATTED',ACCESS='DIRECT',
+     X                 RECL=RECL_U,IOSTAT=IOS)
+                  IF(IOS.NE.0) THEN
+                     WRITE(KO,*) 'ERWIN_LOGDER: cannot open U cache,',
+     X                           ' IOSTAT=',IOS
+                     CALL ABEND(4)
+                  ENDIF
+                  CACHE_OPEN=.TRUE.
+               ENDIF
+            ELSE
+               IN_RAM=.TRUE.
+            ENDIF
+         ELSE
+            IN_RAM=.FALSE.
+            IF(NB.GE.2.AND.WREQ) THEN
+               INQUIRE(IOLENGTH=RECL_B) BMAT_CUR
+               OPEN(NEWUNIT=LU_BCACHE,STATUS='SCRATCH',
+     X              FORM='UNFORMATTED',ACCESS='DIRECT',
+     X              RECL=RECL_B,IOSTAT=IOS)
+               IF(IOS.NE.0) THEN
+                  WRITE(KO,*) 'ERWIN_LOGDER: cannot open step file,',
+     X                        ' IOSTAT=',IOS
+                  CALL ABEND(4)
+               ENDIF
+               CACHE_OPEN=.TRUE.
+            ENDIF
+         ENDIF
 
-         ! Off-diagonal couplings
-         DO K = 1, NEQS
-            DO J = 1, NEQS
-               IF (K .EQ. J) CYCLE
-               C = CZ
-               IF (I .GE. IC) THEN
-                  IF (LOCFIL) THEN
-                     DO NC = 1, NCLIST(K, J)
-                        JF = NFLIST(K, J, NC)
-                        IF (mod(PTYPE(6, JF), 2) .EQ. 0)
-     &                     C = C + CLIST(K, J, NC) * FORMFR(JF)
+         IF(NB.GE.2) THEN
+            Z_C(:,:)=CZ
+            DO K=1,NB
+               Z_C(K,K)=DCMPLX(1.0D20,0.0D0)
+            ENDDO
+            AFF_C_VEC(:)=CZ
+         ENDIF
+         DO K=NB+1,NEQS
+            Z_S(K)=DCMPLX(1.0D20,0.0D0)
+            AFF_S_VEC(K)=CZ
+         ENDDO
+         IF(LOCFIL) REWIND 19
+
+         DO 100 I=2,M
+            ISTEP=I-1
+            RI2=1.0D0/DBLE(I-1)**2
+            IF(LOCFIL) READ(19) FORMFR
+            DO K=1,NEQS
+               C=CZ
+               IF(LOCFIL) THEN
+                  DO NC=1,NCLIST(K,K)
+                     JF=NFLIST(K,K,NC)
+                     IF(MOD(PTYPE(6,JF),2).EQ.0)
+     X                  C=C+CLIST(K,K,NC)*FORMFR(JF)
+                  ENDDO
+               ELSE
+                  DO NC=1,NCLIST(K,K)
+                     JF=NFLIST(K,K,NC)
+                     IF(MOD(PTYPE(6,JF),2).EQ.0)
+     X                  C=C+CLIST(K,K,NC)*FORMF(I,JF)
+                  ENDDO
+               ENDIF
+               H2V_D(K)=-LL1(K)*RI2+(-ECM(K)+C)*H2C(K)
+            ENDDO
+
+            IF(NB.GE.2) THEN
+               DO J=1,NB
+                  H2V_C(J,J)=H2V_D(J)
+                  DO K=1,NB
+                     IF(K.EQ.J) CYCLE
+                     IF(I.LT.IC.OR.NCLIST(K,J).EQ.0) THEN
+                        H2V_C(K,J)=CZ
+                     ELSE
+                        C=CZ
+                        IF(LOCFIL) THEN
+                           DO NC=1,NCLIST(K,J)
+                              JF=NFLIST(K,J,NC)
+                              IF(MOD(PTYPE(6,JF),2).EQ.0)
+     X                           C=C+CLIST(K,J,NC)*FORMFR(JF)
+                           ENDDO
+                        ELSE
+                           DO NC=1,NCLIST(K,J)
+                              JF=NFLIST(K,J,NC)
+                              IF(MOD(PTYPE(6,JF),2).EQ.0)
+     X                           C=C+CLIST(K,J,NC)*FORMF(I,JF)
+                           ENDDO
+                        ENDIF
+                        H2V_C(K,J)=C*H2C(K)
+                     ENDIF
+                  ENDDO
+               ENDDO
+
+               IF(MOD(ISTEP,2).EQ.1) THEN
+                  IODD=(ISTEP+1)/2
+                  WN=4.0D0
+                  AMAT_C(:,:)=(1.0D0/6.0D0)*H2V_C(:,:)
+                  DO K=1,NB
+                     AMAT_C(K,K)=AMAT_C(K,K)+ONEC
+                  ENDDO
+                  U_C(:,:)=H2V_C(:,:)
+                  CALL ZGETRF(NB,NB,AMAT_C,NB,IPIV_C,INFO)
+                  IF(INFO.NE.0) THEN
+                     WRITE(KO,*) 'ERWIN_LOGDER: ZGETRF error in U, n=',
+     X                           ISTEP
+                     CALL ABEND(1)
+                  ENDIF
+                  IF(USE_CACHE) THEN
+                     IF(IN_RAM) THEN
+                        LU_U_C(:,:,IODD)=AMAT_C(:,:)
+                        IPIV_U_C(:,IODD)=IPIV_C(:)
+                     ELSE
+                        WRITE(LU_UCACHE,REC=IODD,IOSTAT=IOS)
+     X                       AMAT_C,IPIV_C
+                        IF(IOS.NE.0) THEN
+                           WRITE(KO,*) 'ERWIN_LOGDER: write U cache ',
+     X                                 IODD,', IOSTAT=',IOS
+                           CALL ABEND(5)
+                        ENDIF
+                     ENDIF
+                  ENDIF
+                  IF(DRIVEN) THEN
+                     DO K=1,NB
+                        DRIVE_C(K)=-H2C(K)*INHOMG(I+(K-1)*MAXN)
                      ENDDO
+                     CALL ZGETRS('N',NB,1,AMAT_C,NB,IPIV_C,DRIVE_C,
+     X                           NB,INFO)
+                  ENDIF
+                  CALL ZGETRS('N',NB,NB,AMAT_C,NB,IPIV_C,U_C,NB,INFO)
+               ELSE
+                  IF(ISTEP.EQ.NSTEP) THEN
+                     WN=1.0D0
                   ELSE
-                     DO NC = 1, NCLIST(K, J)
-                        JF = NFLIST(K, J, NC)
-                        IF (mod(PTYPE(6, JF), 2) .EQ. 0)
-     &                     C = C + CLIST(K, J, NC) * FORMF(I, JF)
+                     WN=2.0D0
+                  ENDIF
+                  U_C(:,:)=H2V_C(:,:)
+                  IF(DRIVEN) THEN
+                     DO K=1,NB
+                        DRIVE_C(K)=-H2C(K)*INHOMG(I+(K-1)*MAXN)
                      ENDDO
                   ENDIF
                ENDIF
-               H2C_K = H(K)**2 / COEF(K)
-               H2V(K, J) = C * H2C_K
-            ENDDO
-         ENDDO
 
-         ! Compute U and Simpson weight WN
-         IF (mod(ISTEP, 2) .EQ. 1) THEN
-            WN = 4.0d0
-            AMAT(:, :) = (1.0d0 / 6.0d0) * H2V(:, :)
-            DO K = 1, NEQS
-               AMAT(K, K) = AMAT(K, K) + ONEC
-            ENDDO
-            U(:, :) = H2V(:, :)
-            CALL ZGETRF(NEQS, NEQS, AMAT, NEQS, IPIV, INFO)
-            IF (INFO .NE. 0) THEN
-               WRITE(KO,*) 'ERWIN_LOGDER: ZGETRF error in U, n=',
-     X                     ISTEP
-               CALL ABEND(1)
-            ENDIF
-            IF (DRIVEN) THEN
-               DO K = 1, NEQS
-                  DRIVE(K) = -H(K)**2 * INHOMG(I+(K-1)*MAXN)
-     X                         / COEF(K)
+               AMAT_C(:,:)=Z_C(:,:)
+               DO K=1,NB
+                  AMAT_C(K,K)=AMAT_C(K,K)+ONEC
                ENDDO
-               CALL ZGETRS('N', NEQS, 1, AMAT, NEQS, IPIV,
-     X                     DRIVE, NEQS, INFO)
-            ENDIF
-            CALL ZGETRS('N', NEQS, NEQS, AMAT, NEQS, IPIV,
-     X                  U, NEQS, INFO)
-         ELSE
-            IF (ISTEP .EQ. NSTEP) THEN
-               WN = 1.0d0
-            ELSE
-               WN = 2.0d0
-            ENDIF
-            U(:, :) = H2V(:, :)
-            IF (DRIVEN) THEN
-               DO K = 1, NEQS
-                  DRIVE(K) = -H(K)**2 * INHOMG(I+(K-1)*MAXN)
-     X                         / COEF(K)
+               BMAT_CUR(:,:)=CZ
+               DO K=1,NB
+                  BMAT_CUR(K,K)=ONEC
+               ENDDO
+               CALL ZGETRF(NB,NB,AMAT_C,NB,IPIV_C,INFO)
+               IF(INFO.NE.0) THEN
+                  WRITE(KO,*) 'ERWIN_LOGDER: ZGETRF error in I+Z, n=',
+     X                        ISTEP
+                  CALL ABEND(2)
+               ENDIF
+               CALL ZGETRS('N',NB,NB,AMAT_C,NB,IPIV_C,BMAT_CUR,NB,INFO)
+               IF(USE_CACHE) THEN
+                  IF(IN_RAM) THEN
+                     BMAT_C(:,:,ISTEP)=BMAT_CUR(:,:)
+                  ELSE
+                     WRITE(LU_BCACHE,REC=ISTEP,IOSTAT=IOS) BMAT_CUR
+                     IF(IOS.NE.0) THEN
+                        WRITE(KO,*) 'ERWIN_LOGDER: write B cache ',
+     X                              ISTEP,', IOSTAT=',IOS
+                        CALL ABEND(5)
+                     ENDIF
+                  ENDIF
+               ELSE IF(WREQ.AND.ISTEP.GT.1) THEN
+                  WRITE(LU_BCACHE,REC=ISTEP-1,IOSTAT=IOS) BMAT_CUR
+                  IF(IOS.NE.0) THEN
+                     WRITE(KO,*) 'ERWIN_LOGDER: store step ',ISTEP-1,
+     X                           ', IOSTAT=',IOS
+                     CALL ABEND(5)
+                  ENDIF
+               ENDIF
+
+               IF(DRIVEN) THEN
+                  IF(WREQ.AND.ISTEP.GT.1) THEN
+                     AFF_C_HIST(:,ISTEP-1)=AFF_C_VEC(:)
+                  ENDIF
+                  WN3C=DCMPLX(WN/3.0D0,0.0D0)
+                  CALL ZGEMV('N',NB,NB,ONEC,BMAT_CUR,NB,AFF_C_VEC,1,
+     X                       WN3C,DRIVE_C,1)
+                  AFF_C_VEC(:)=DRIVE_C(:)
+               ENDIF
+               WN3=WN/3.0D0
+               DO J=1,NB
+                  DO K=1,NB
+                     Z_C(K,J)=-BMAT_CUR(K,J)-WN3*U_C(K,J)
+                  ENDDO
+                  Z_C(J,J)=Z_C(J,J)+ONEC
                ENDDO
             ENDIF
-         ENDIF
 
-         ! Update Z_n = (I + Z_{n-1})^-1 Z_{n-1} - (WN / 3) * U
-         AMAT(:, :) = Z(:, :)
-         DO K = 1, NEQS
-            AMAT(K, K) = AMAT(K, K) + ONEC
-         ENDDO
-         BMAT(:, :) = CZ
-         DO K = 1, NEQS
-            BMAT(K, K) = ONEC
-         ENDDO
-         CALL ZGETRF(NEQS, NEQS, AMAT, NEQS, IPIV, INFO)
-         IF (INFO .NE. 0) THEN
-            WRITE(KO,*) 'ERWIN_LOGDER: ZGETRF error in I+Z, n=',
-     X                  ISTEP
-            CALL ABEND(2)
-         ENDIF
-         CALL ZGETRS('N', NEQS, NEQS, AMAT, NEQS, IPIV,
-     X               BMAT, NEQS, INFO)
-
-         IF (DRIVEN) THEN
-            AFFOLD(:) = AFFINE(:)
-            DO K = 1, NEQS
-               AFFNEW(K) = DRIVE(K) * (WN / 3.0d0)
-               DO J = 1, NEQS
-                  AFFNEW(K) = AFFNEW(K) + BMAT(K,J) * AFFINE(J)
-               ENDDO
-            ENDDO
-            AFFINE(:) = AFFNEW(:)
-         ENDIF
-
-         DO J = 1, NEQS
-            DO K = 1, NEQS
-               IF (K .EQ. J) THEN
-                  Z(K, J) = ONEC - BMAT(K, J) - (WN / 3.0d0) * U(K, J)
+            IF(NB.LT.NEQS) THEN
+               IF(MOD(ISTEP,2).EQ.1) THEN
+                  IODD=(ISTEP+1)/2
+                  WN3=4.0D0/3.0D0
+                  DO K=NB+1,NEQS
+                     H2VK=H2V_D(K)
+                     UINVK=ONEC/(ONEC+(1.0D0/6.0D0)*H2VK)
+                     UK=UINVK*H2VK
+                     IF(USE_CACHE) UINV_S(IODD,K)=UINVK
+                     BK=ONEC/(ONEC+Z_S(K))
+                     IF(USE_CACHE) B_S(ISTEP,K)=BK
+                     IF(DRIVEN) THEN
+                        IF(WREQ.AND.ISTEP.GT.1)
+     X                     AFF_S_HIST(ISTEP-1,K)=AFF_S_VEC(K)
+                        DRVK=-H2C(K)*INHOMG(I+(K-1)*MAXN)*UINVK
+                        AFF_S_VEC(K)=WN3*DRVK+BK*AFF_S_VEC(K)
+                     ENDIF
+                     Z_S(K)=ONEC-BK-WN3*UK
+                  ENDDO
                ELSE
-                  Z(K, J) = - BMAT(K, J) - (WN / 3.0d0) * U(K, J)
+                  IF(ISTEP.EQ.NSTEP) THEN
+                     WN3=1.0D0/3.0D0
+                  ELSE
+                     WN3=2.0D0/3.0D0
+                  ENDIF
+                  DO K=NB+1,NEQS
+                     UK=H2V_D(K)
+                     BK=ONEC/(ONEC+Z_S(K))
+                     IF(USE_CACHE) B_S(ISTEP,K)=BK
+                     IF(DRIVEN) THEN
+                        IF(WREQ.AND.ISTEP.GT.1)
+     X                     AFF_S_HIST(ISTEP-1,K)=AFF_S_VEC(K)
+                        DRVK=-H2C(K)*INHOMG(I+(K-1)*MAXN)
+                        AFF_S_VEC(K)=WN3*DRVK+BK*AFF_S_VEC(K)
+                     ENDIF
+                     Z_S(K)=ONEC-BK-WN3*UK
+                  ENDDO
+               ENDIF
+            ENDIF
+ 100     CONTINUE
+
+         IF(USE_CACHE) THEN
+            IF(NB.GE.2) ZEND_C(:,:)=Z_C(:,:)
+            IF(NB.LT.NEQS) ZEND_S(NB+1:NEQS)=Z_S(NB+1:NEQS)
+            CACHED_VALID=.TRUE.
+            CACHED_INRAM=IN_RAM
+            CACHED_NEQS=NEQS
+            CACHED_NB=NB
+            CACHED_NSTEP=NSTEP
+         ENDIF
+      ELSE
+C        Reuse homogeneous operators from first pass (REPEAT = .TRUE.).
+         IN_RAM=CACHED_INRAM
+         IF(NB.GE.2) THEN
+            Z_C(:,:)=ZEND_C(:,:)
+            AFF_C_VEC(:)=CZ
+            IF(DRIVEN) THEN
+               DO ISTEP=1,NSTEP
+                  I=ISTEP+1
+                  DO K=1,NB
+                     DRIVE_C(K)=-H2C(K)*INHOMG(I+(K-1)*MAXN)
+                  ENDDO
+                  IF(MOD(ISTEP,2).EQ.1) THEN
+                     IODD=(ISTEP+1)/2
+                     WN3=4.0D0/3.0D0
+                     IF(IN_RAM) THEN
+                        CALL ZGETRS('N',NB,1,LU_U_C(1,1,IODD),NB,
+     X                              IPIV_U_C(1,IODD),DRIVE_C,NB,INFO)
+                     ELSE
+                        READ(LU_UCACHE,REC=IODD,IOSTAT=IOS)
+     X                       AMAT_C,IPIV_C
+                        IF(IOS.NE.0) THEN
+                           WRITE(KO,*) 'ERWIN_LOGDER: read U cache ',
+     X                                 IODD,', IOSTAT=',IOS
+                           CALL ABEND(8)
+                        ENDIF
+                        CALL ZGETRS('N',NB,1,AMAT_C,NB,IPIV_C,DRIVE_C,
+     X                              NB,INFO)
+                     ENDIF
+                  ELSE IF(ISTEP.EQ.NSTEP) THEN
+                     WN3=1.0D0/3.0D0
+                  ELSE
+                     WN3=2.0D0/3.0D0
+                  ENDIF
+                  IF(WREQ.AND.ISTEP.GT.1) THEN
+                     AFF_C_HIST(:,ISTEP-1)=AFF_C_VEC(:)
+                  ENDIF
+                  WN3C=DCMPLX(WN3,0.0D0)
+                  IF(IN_RAM) THEN
+                     CALL ZGEMV('N',NB,NB,ONEC,BMAT_C(1,1,ISTEP),NB,
+     X                          AFF_C_VEC,1,WN3C,DRIVE_C,1)
+                  ELSE
+                     READ(LU_BCACHE,REC=ISTEP,IOSTAT=IOS) BMAT_CUR
+                     IF(IOS.NE.0) THEN
+                        WRITE(KO,*) 'ERWIN_LOGDER: read B cache ',
+     X                              ISTEP,', IOSTAT=',IOS
+                        CALL ABEND(8)
+                     ENDIF
+                     CALL ZGEMV('N',NB,NB,ONEC,BMAT_CUR,NB,AFF_C_VEC,1,
+     X                          WN3C,DRIVE_C,1)
+                  ENDIF
+                  AFF_C_VEC(:)=DRIVE_C(:)
+               ENDDO
+            ENDIF
+         ENDIF
+
+         IF(NB.LT.NEQS) THEN
+            DO K=NB+1,NEQS
+               Z_S(K)=ZEND_S(K)
+               IF(DRIVEN) THEN
+                  AFFK=CZ
+                  H2CK=H2C(K)
+                  DO ISTEP=1,NSTEP
+                     IF(WREQ.AND.ISTEP.GT.1) AFF_S_HIST(ISTEP-1,K)=AFFK
+                     DRVK=-H2CK*INHOMG(ISTEP+1+(K-1)*MAXN)
+                     IF(MOD(ISTEP,2).EQ.1) THEN
+                        IODD=(ISTEP+1)/2
+                        DRVK=DRVK*UINV_S(IODD,K)
+                        WN3=4.0D0/3.0D0
+                     ELSE IF(ISTEP.EQ.NSTEP) THEN
+                        WN3=1.0D0/3.0D0
+                     ELSE
+                        WN3=2.0D0/3.0D0
+                     ENDIF
+                     AFFK=WN3*DRVK+B_S(ISTEP,K)*AFFK
+                  ENDDO
+                  AFF_S_VEC(K)=AFFK
+               ELSE
+                  AFF_S_VEC(K)=CZ
                ENDIF
             ENDDO
-         ENDDO
-
-         IF (WREQ .AND. ISTEP .GT. 1) THEN
-            WRITE(LUFIL,REC=ISTEP-1,IOSTAT=IOS) AMAT,IPIV,AFFOLD
-            IF (IOS .NE. 0) THEN
-               WRITE(KO,*) 'ERWIN_LOGDER: cannot store step ',
-     X                     ISTEP-1,
-     X                     ', IOSTAT=',IOS
-               CALL ABEND(5)
-            ENDIF
          ENDIF
-
- 100  CONTINUE
-
-      ! Logarithmic derivative at R_match = (M-1)*h:
-      YMAT(:, :) = Z(:, :) / H(1)
-
-      ! S-matrix matching at R_match:
-      DO J = 1, NEQS
-         DO K = 1, NEQS
-            AMAT(K, J) = YMAT(K, J) * CH(1, J)
-            IF (K .EQ. J) AMAT(K, J) = AMAT(K, J) - CH(2, J)
-         ENDDO
-      ENDDO
-
-      DO K = 1, NEQS
-         BMAT(K, 1) = - YMAT(K, EL) * CONJG(CH(1, EL))
-         IF (K .EQ. EL) BMAT(K, 1) = BMAT(K, 1) + CONJG(CH(2, EL))
-         IF (DRIVEN) BMAT(K, 1) = BMAT(K, 1) - AFFINE(K)/H(1)
-      ENDDO
-
-      CALL ZGETRF(NEQS, NEQS, AMAT, NEQS, IPIV, INFO)
-      IF (INFO .NE. 0) THEN
-         WRITE(KO,*) 'ERWIN_LOGDER: ZGETRF error at matching'
-         CALL ABEND(3)
-      ENDIF
-      CALL ZGETRS('N', NEQS, 1, AMAT, NEQS, IPIV, BMAT, NEQS, INFO)
-
-      DO K = 1, NEQS
-         SMAT(K) = BMAT(K, 1)
-      ENDDO
-
-      IF (WREQ) THEN
-         DO K = 1, N
-            DO J = 1, NICH
-               PSI(K+(J-1)*MAXN) = CZ
-            ENDDO
-         ENDDO
-         DO K = 1, NEQS
-            WAVE(K) = CH(1,K) * SMAT(K)
-         ENDDO
-         WAVE(EL) = WAVE(EL) + CONJG(CH(1,EL))
-         DO K = 1, NICH
-            PSI(M+(K-1)*MAXN) = WAVE(K)
-         ENDDO
-         DO ISTEP = NSTEP-1, 1, -1
-            READ(LUFIL,REC=ISTEP,IOSTAT=IOS) AMAT,IPIV,AFFINE
-            IF (IOS .NE. 0) THEN
-               WRITE(KO,*) 'ERWIN_LOGDER: cannot read step ',
-     X                     ISTEP,
-     X                     ', IOSTAT=',IOS
-               CALL ABEND(8)
-            ENDIF
-            DO K = 1, NEQS
-               WAVE(K) = WAVE(K) - AFFINE(K)
-            ENDDO
-            CALL ZGETRS('N',NEQS,1,AMAT,NEQS,IPIV,WAVE,NEQS,INFO)
-            IF (INFO .NE. 0) THEN
-               WRITE(KO,*) 'ERWIN_LOGDER: ZGETRS error at step ',
-     X                     ISTEP
-               CALL ABEND(9)
-            ENDIF
-            DO K = 1, NICH
-               PSI(ISTEP+1+(K-1)*MAXN) = WAVE(K)
-            ENDDO
-         ENDDO
-         DO K = 1, NICH
-            WAVE(K) = CH(2,K) * SMAT(K)
-         ENDDO
-         WAVE(EL) = WAVE(EL) + CONJG(CH(2,EL))
-         DO K = 1, NICH
-            PSI(N+(K-1)*MAXN) = PSI(M+(K-1)*MAXN)
-     X                          + H(K) * WAVE(K)
-         ENDDO
-         CLOSE(LUFIL)
       ENDIF
 
-      DO 200 K = 1, NEQS
-         IF ((SHSMAT .OR. (K .EQ. EL .AND. SMATEL)) .AND. final) THEN
-            WRITE(KO, 190) K, SMAT(K), L(K), JVAL(K), CORESP(K), L(EL)
+      IF(NB.GE.2) THEN
+         DO J=1,NB
+            DO K=1,NB
+               YMAT_C(K,J)=Z_C(K,J)/H(K)
+               AMAT_C(K,J)=YMAT_C(K,J)*CH(1,J)
+            ENDDO
+            AMAT_C(J,J)=AMAT_C(J,J)-CH(2,J)
+         ENDDO
+         IF(EL.LE.NB) THEN
+            DO K=1,NB
+               DRIVE_C(K)=-YMAT_C(K,EL)*CONJG(CH(1,EL))
+            ENDDO
+            DRIVE_C(EL)=DRIVE_C(EL)+CONJG(CH(2,EL))
+         ELSE
+            DRIVE_C(:)=CZ
          ENDIF
-         IF (K .EQ. EL .AND. SMATEL .AND. ABS(SMAT(K)) .GT. 1.0D-6
-     &       .AND. final) THEN
-            SE = LOG(SMAT(EL))
-            WRITE(KO, 195) K, SE*(0.0D0,-0.5D0)*RAD, L(K), JVAL(K)
-            WRITE(45, 196) ECM(EL), SE*(0.0D0,-0.5D0)*RAD, L(K), JVAL(K)
-            written(45) = .true.
+         IF(DRIVEN) THEN
+            DO K=1,NB
+               DRIVE_C(K)=DRIVE_C(K)-AFF_C_VEC(K)/H(K)
+            ENDDO
+         ENDIF
+         CALL ZGETRF(NB,NB,AMAT_C,NB,IPIV_C,INFO)
+         IF(INFO.NE.0) THEN
+            WRITE(KO,*) 'ERWIN_LOGDER: ZGETRF error at matching'
+            CALL ABEND(3)
+         ENDIF
+         CALL ZGETRS('N',NB,1,AMAT_C,NB,IPIV_C,DRIVE_C,NB,INFO)
+         DO K=1,NB
+            SMAT(K)=DRIVE_C(K)
+         ENDDO
+      ENDIF
+
+      DO K=NB+1,NEQS
+         YK=Z_S(K)/H(K)
+         DENOM=YK*CH(1,K)-CH(2,K)
+         RHSK=CZ
+         IF(K.EQ.EL) RHSK=-YK*CONJG(CH(1,EL))+CONJG(CH(2,EL))
+         IF(DRIVEN) RHSK=RHSK-AFF_S_VEC(K)/H(K)
+         SMAT(K)=RHSK/DENOM
+      ENDDO
+
+      IF(WREQ) THEN
+         DO J=1,NICH
+            DO K=1,N
+               PSI(K+(J-1)*MAXN)=CZ
+            ENDDO
+         ENDDO
+
+         NICH_C=MIN(NB,NICH)
+         IF(NB.GE.2.AND.NICH_C.GE.1) THEN
+            DO K=1,NB
+               WAVE_C(K)=CH(1,K)*SMAT(K)
+            ENDDO
+            IF(EL.LE.NB) WAVE_C(EL)=WAVE_C(EL)+CONJG(CH(1,EL))
+            DO K=1,NICH_C
+               PSI(M+(K-1)*MAXN)=WAVE_C(K)
+            ENDDO
+            DO ISTEP=NSTEP-1,1,-1
+               IF(DRIVEN) THEN
+                  TMP_C(:)=WAVE_C(:)-AFF_C_HIST(:,ISTEP)
+               ELSE
+                  TMP_C(:)=WAVE_C(:)
+               ENDIF
+               IF(USE_CACHE.AND.IN_RAM) THEN
+                  CALL ZGEMV('N',NB,NB,ONEC,BMAT_C(1,1,ISTEP+1),NB,
+     X                       TMP_C,1,CZ,WAVE_C,1)
+               ELSE
+                  IF(USE_CACHE) THEN
+                     READ(LU_BCACHE,REC=ISTEP+1,IOSTAT=IOS) BMAT_CUR
+                  ELSE
+                     READ(LU_BCACHE,REC=ISTEP,IOSTAT=IOS) BMAT_CUR
+                  ENDIF
+                  IF(IOS.NE.0) THEN
+                     WRITE(KO,*) 'ERWIN_LOGDER: cannot read step ',
+     X                           ISTEP,', IOSTAT=',IOS
+                     CALL ABEND(8)
+                  ENDIF
+                  CALL ZGEMV('N',NB,NB,ONEC,BMAT_CUR,NB,TMP_C,1,CZ,
+     X                       WAVE_C,1)
+               ENDIF
+               DO K=1,NICH_C
+                  PSI(ISTEP+1+(K-1)*MAXN)=WAVE_C(K)
+               ENDDO
+            ENDDO
+            DO K=1,NB
+               WAVE_C(K)=CH(2,K)*SMAT(K)
+            ENDDO
+            IF(EL.LE.NB) WAVE_C(EL)=WAVE_C(EL)+CONJG(CH(2,EL))
+            DO K=1,NICH_C
+               PSI(N+(K-1)*MAXN)=PSI(M+(K-1)*MAXN)+H(K)*WAVE_C(K)
+            ENDDO
+         ENDIF
+
+         NICH_S=MIN(NEQS,NICH)
+         DO K=NB+1,NICH_S
+            IF(.NOT.DRIVEN.AND.K.NE.EL) CYCLE
+            WK=CH(1,K)*SMAT(K)
+            IF(K.EQ.EL) WK=WK+CONJG(CH(1,EL))
+            PSI(M+(K-1)*MAXN)=WK
+            IF(DRIVEN) THEN
+               DO ISTEP=NSTEP-1,1,-1
+                  WK=B_S(ISTEP+1,K)*(WK-AFF_S_HIST(ISTEP,K))
+                  PSI(ISTEP+1+(K-1)*MAXN)=WK
+               ENDDO
+            ELSE
+               DO ISTEP=NSTEP-1,1,-1
+                  WK=B_S(ISTEP+1,K)*WK
+                  PSI(ISTEP+1+(K-1)*MAXN)=WK
+               ENDDO
+            ENDIF
+            WPK=CH(2,K)*SMAT(K)
+            IF(K.EQ.EL) WPK=WPK+CONJG(CH(2,EL))
+            PSI(N+(K-1)*MAXN)=PSI(M+(K-1)*MAXN)+H(K)*WPK
+         ENDDO
+         IF(.NOT.USE_CACHE.AND.CACHE_OPEN) THEN
+            CLOSE(LU_BCACHE)
+            CACHE_OPEN=.FALSE.
+         ENDIF
+      ENDIF
+
+      IF(ALLOCATED(Z_C)) DEALLOCATE(Z_C,AMAT_C,BMAT_CUR,YMAT_C,DRIVE_C,
+     X                              WAVE_C,TMP_C,AFF_C_VEC,IPIV_C)
+      IF(ALLOCATED(H2V_C)) DEALLOCATE(H2V_C,U_C)
+      IF(ALLOCATED(AFF_C_HIST)) DEALLOCATE(AFF_C_HIST)
+      IF(ALLOCATED(AFF_S_HIST)) DEALLOCATE(AFF_S_HIST)
+
+      DO 200 K=1,NEQS
+         IF((SHSMAT.OR.(K.EQ.EL.AND.SMATEL)).AND.final)
+     X       WRITE(KO,190) K,SMAT(K),L(K),JVAL(K),CORESP(K),L(EL)
+         IF(K.EQ.EL.AND.SMATEL.AND.ABS(SMAT(K)).GT.1.0D-6
+     X      .AND.final) THEN
+            SE=LOG(SMAT(EL))
+            WRITE(KO,195) K,SE*(0.0D0,-0.5D0)*RAD,L(K),JVAL(K)
+            WRITE(45,196) ECM(EL),SE*(0.0D0,-0.5D0)*RAD,L(K),JVAL(K)
+            written(45)=.TRUE.
          ENDIF
  200  CONTINUE
  190  FORMAT('   S-matrix',I5,' = ',2F10.5,' for L=',I5,', J=',F7.1,
-     &       ' channel on core I =',F6.1,' from L=',I5,
-     &       ' [Log-Deriv]')
- 195  FORMAT(' Elastic phase shift ',I3,' = ',2F8.3,
-     &       ' deg. for the L =',I5,', J =',F7.1,' channel.')
- 196  FORMAT(F10.3, 2F9.3, ' for LJin =', I6, F6.1)
-
+     X       ' channel on core I =',F6.1,' from L=',I5,' [Log-Deriv]')
+ 195  FORMAT(' Elastic phase shift ',I3,' = ',2F8.3,' deg. for the',
+     X       ' L =',I5,', J =',F7.1,' channel.')
+ 196  FORMAT(F10.3,2F9.3,' for LJin =',I6,F6.1)
       RETURN
       END
 
       SUBROUTINE ERWIN_LOGDER(ECM,COEF,FORMF,NF,FORMFR,CH,REPEAT,
-     $  EL,SMAT,L,JVAL,CORESP,LL1,NEQS,N,H,M,MD,SCL,RENORM,
-     $  AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,PTYPE,FIM,FIMD,LOCFIL,
-     $  CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,CLIST,NCLIST,NFLIST)
+     X  EL,SMAT,L,JVAL,CORESP,LL1,NEQS,N,H,M,MD,SCL,RENORM,
+     X  AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,PTYPE,FIM,FIMD,LOCFIL,
+     X  CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,CLIST,NCLIST,NFLIST)
       use parameters
       IMPLICIT REAL*8(A-H,O-Z)
       COMPLEX*16 NOSRC(1),NOWF(1),FORMF(MAXM,NF),FORMFR(NF)
-      COMPLEX*16 CH(2,MAXCH)
-      COMPLEX*16 SMAT(MAXCH),FIM(MAXB,MAXCH),FIMD(MAXB,MAXCH)
+      COMPLEX*16 CH(2,MAXCH),SMAT(MAXCH)
+      COMPLEX*16 FIM(MAXB,MAXCH),FIMD(MAXB,MAXCH)
       COMPLEX*16 CLIST(MAXCH,MAXCH,MCLIST)
       REAL*8 ECM(MAXCH),COEF(MAXCH),JVAL(MAXCH),CORESP(MAXCH)
       REAL*8 LL1(MAXCH),H(MAXCH),SCL,RENORM,AL,RE
@@ -2974,46 +3319,44 @@ c Recalculate FI(:,:)
       INTEGER PTYPE(8,NF),NCLIST(MAXCH,MAXCH)
       INTEGER NFLIST(MAXCH,MAXCH,MCLIST)
       LOGICAL REPEAT,SHSMAT,SMATEL,FCWFN,FJSWTCH,LOCFIL
-
-      CALL ERWIN_LOGDER_CORE(NOSRC,.FALSE.,NOWF,0,.FALSE.,ECM,COEF,
-     X  FORMF,NF,FORMFR,CH,REPEAT,EL,SMAT,
-     X  L,JVAL,CORESP,LL1,NEQS,N,H,M,MD,SCL,RENORM,AL,RE,IC,SHOW,
-     X  SHSMAT,SMATEL,CUTOFF,PTYPE,FIM,FIMD,LOCFIL,CFMAT,CGMAT,
-     X  FCWFN,FJSWTCH,CRCRAT,CUTVAL,CLIST,NCLIST,NFLIST)
+      CALL ERWIN_LOGDER_CORE(NOSRC,.FALSE.,.FALSE.,NOWF,0,.FALSE.,ECM,
+     X  COEF,FORMF,NF,FORMFR,CH,REPEAT,EL,SMAT,L,JVAL,CORESP,LL1,NEQS,
+     X  NEQS,N,H,M,MD,SCL,RENORM,AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,
+     X  PTYPE,FIM,FIMD,LOCFIL,CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,
+     X  CLIST,NCLIST,NFLIST)
       RETURN
       END
 
       SUBROUTINE ERWIN_LOGDER_DRIVEN(INHOMG,PSI,NICH,WREQ,ECM,COEF,
-     X  FORMF,NF,FORMFR,CH,REPEAT,EL,SMAT,L,JVAL,CORESP,LL1,NEQS,N,H,
-     X  M,MD,SCL,RENORM,
-     X  AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,PTYPE,FIM,FIMD,LOCFIL,
-     X  CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,CLIST,NCLIST,NFLIST)
+     X  FORMF,NF,FORMFR,CH,REPEAT,EL,SMAT,L,JVAL,CORESP,LL1,NEQS,IEX,
+     X  N,H,M,MD,SCL,RENORM,AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,PTYPE,
+     X  FIM,FIMD,LOCFIL,CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,
+     X  CLIST,NCLIST,NFLIST)
       use parameters
       IMPLICIT REAL*8(A-H,O-Z)
-      COMPLEX*16 INHOMG(MAXN,MAXCH),PSI(MAXN,NICH),FORMF(MAXM,NF)
-      COMPLEX*16 FORMFR(NF)
-      COMPLEX*16 CH(2,MAXCH),SMAT(MAXCH),FIM(MAXB,MAXCH)
-      COMPLEX*16 FIMD(MAXB,MAXCH),CLIST(MAXCH,MAXCH,MCLIST)
+      COMPLEX*16 INHOMG(MAXN,MAXCH),PSI(MAXN,NICH)
+      COMPLEX*16 FORMF(MAXM,NF),FORMFR(NF),CH(2,MAXCH),SMAT(MAXCH)
+      COMPLEX*16 FIM(MAXB,MAXCH),FIMD(MAXB,MAXCH)
+      COMPLEX*16 CLIST(MAXCH,MAXCH,MCLIST)
       REAL*8 ECM(MAXCH),COEF(MAXCH),JVAL(MAXCH),CORESP(MAXCH)
       REAL*8 LL1(MAXCH),H(MAXCH),SCL,RENORM,AL,RE
       REAL*8 CFMAT(MAXCH,MAXCH,2),CGMAT(MAXCH,MAXCH,2)
       REAL*8 CRCRAT(MAXCH)
-      INTEGER NICH,EL,L(MAXCH),NEQS,N,M,MD,IC,SHOW,CUTOFF,CUTVAL(MAXCH)
-      INTEGER PTYPE(8,NF),NCLIST(MAXCH,MAXCH)
+      INTEGER NICH,EL,L(MAXCH),NEQS,IEX,N,M,MD,IC,SHOW,CUTOFF
+      INTEGER CUTVAL(MAXCH),PTYPE(8,NF),NCLIST(MAXCH,MAXCH)
       INTEGER NFLIST(MAXCH,MAXCH,MCLIST)
       LOGICAL WREQ,REPEAT,SHSMAT,SMATEL,FCWFN,FJSWTCH,LOCFIL
-
-      CALL ERWIN_LOGDER_CORE(INHOMG,.TRUE.,PSI,NICH,WREQ,ECM,COEF,
-     X  FORMF,NF,FORMFR,CH,REPEAT,EL,SMAT,L,JVAL,CORESP,LL1,NEQS,N,H,
-     X  M,MD,SCL,RENORM,AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,PTYPE,
-     X  FIM,FIMD,LOCFIL,CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,
+      CALL ERWIN_LOGDER_CORE(INHOMG,.TRUE.,.TRUE.,PSI,NICH,WREQ,ECM,
+     X  COEF,FORMF,NF,FORMFR,CH,REPEAT,EL,SMAT,L,JVAL,CORESP,LL1,NEQS,
+     X  IEX,N,H,M,MD,SCL,RENORM,AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,
+     X  PTYPE,FIM,FIMD,LOCFIL,CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,
      X  CLIST,NCLIST,NFLIST)
       RETURN
       END
 
       SUBROUTINE ERWIN_LOGDER_WF(PSI,NICH,WREQ,ECM,COEF,FORMF,NF,
-     X  FORMFR,CH,REPEAT,EL,SMAT,L,JVAL,CORESP,LL1,NEQS,N,H,M,MD,SCL,
-     X  RENORM,AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,PTYPE,FIM,FIMD,
+     X  FORMFR,CH,REPEAT,EL,SMAT,L,JVAL,CORESP,LL1,NEQS,IEX,N,H,M,MD,
+     X  SCL,RENORM,AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,PTYPE,FIM,FIMD,
      X  LOCFIL,CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,CLIST,NCLIST,
      X  NFLIST)
       use parameters
@@ -3025,15 +3368,14 @@ c Recalculate FI(:,:)
       REAL*8 LL1(MAXCH),H(MAXCH),SCL,RENORM,AL,RE
       REAL*8 CFMAT(MAXCH,MAXCH,2),CGMAT(MAXCH,MAXCH,2)
       REAL*8 CRCRAT(MAXCH)
-      INTEGER NICH,EL,L(MAXCH),NEQS,N,M,MD,IC,SHOW,CUTOFF,CUTVAL(MAXCH)
-      INTEGER PTYPE(8,NF),NCLIST(MAXCH,MAXCH)
+      INTEGER NICH,EL,L(MAXCH),NEQS,IEX,N,M,MD,IC,SHOW,CUTOFF
+      INTEGER CUTVAL(MAXCH),PTYPE(8,NF),NCLIST(MAXCH,MAXCH)
       INTEGER NFLIST(MAXCH,MAXCH,MCLIST)
       LOGICAL WREQ,REPEAT,SHSMAT,SMATEL,FCWFN,FJSWTCH,LOCFIL
-
-      CALL ERWIN_LOGDER_CORE(PSI,.FALSE.,PSI,NICH,WREQ,ECM,COEF,
-     X  FORMF,NF,FORMFR,CH,REPEAT,EL,SMAT,L,JVAL,CORESP,LL1,NEQS,N,H,
-     X  M,MD,SCL,RENORM,AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,PTYPE,
-     X  FIM,FIMD,LOCFIL,CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,
+      CALL ERWIN_LOGDER_CORE(PSI,.FALSE.,.TRUE.,PSI,NICH,WREQ,ECM,
+     X  COEF,FORMF,NF,FORMFR,CH,REPEAT,EL,SMAT,L,JVAL,CORESP,LL1,NEQS,
+     X  IEX,N,H,M,MD,SCL,RENORM,AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,
+     X  PTYPE,FIM,FIMD,LOCFIL,CFMAT,CGMAT,FCWFN,FJSWTCH,CRCRAT,CUTVAL,
      X  CLIST,NCLIST,NFLIST)
       RETURN
       END

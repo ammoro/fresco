@@ -52,7 +52,7 @@
      x	    blmax(mp),bnch(mp),bipc(mp),qbl(mp),qbia(mp),
      x      qblgs(mp),qbiags(mp),qblb(mp,mp),qbiab(mp,mp),sumform,qc,
      x      maxcoup(3),static,msolve,nfus
-       integer ccsolver
+       integer ccsolver,prnono,prkern
 	logical ppwf,pwf,trnl,energy,potbin,hat,nosol,pralpha,
      x		scaled,ldep(0:10),pdep(0:1),ccbins,dry,fail3,frac,
      x          nosub,itt,treverse,complexbins,adia
@@ -69,7 +69,8 @@ c CDCC NAMELISTS FOR INPUT:
      x 		lab,lin,lex,remnant,postprior,ipcgs,dry,hktarg,unitmass,
      x          llmax,sumform,qc,la,static,expand,maxcoup,
      X          hort,rmort, ! AMM
-     x          nfus,wdisk,treverse,complexbins,initwf,ccsolver
+     x          nfus,wdisk,treverse,complexbins,initwf,ccsolver,
+     x          prnono,prkern
         namelist/nucleus/ part,name,mass,charge,spin,parity,be,
      X			n,l,j,ia,a,kind,lmax,nch,nce,ampl
         namelist/corestates/ spin,parity,ex
@@ -84,7 +85,7 @@ c FRESCO NAMELISTS FOR OUTPUT:
 	namelist/fresco/hcm,rmatch,rintp,rsp,hnl,rnl,centre
      X   rasym,accrcy,switch,ajswtch, sinjmax,hktarg,
      X   jtmin,jtmax,absend,jump,jbord,pset,llmax,msolve,jset,
-     X   hort,rmort,ccsolver, ! AMM
+     X   hort,rmort,ccsolver,prnono,prkern, ! AMM
      x   thmin,thmax,thinc,cutl,cutr,cutc,
      x   ips,it0,iter,iblock,nnu, 
      X   nrbases,nrbmin,pralpha,pcon,meigs,rmatr,beta,
@@ -1091,8 +1092,12 @@ C				Transfer to allowed states
           write(koe,2020) hort,rmort
         endif
 2020    format('     hort=',f8.4,' rmort=',f10.3)
-        if(ccsolver/=0) write(ko3,2022) ccsolver
-2022    format('     ccsolver=',i2)
+        if(ccsolver/=0) write(ko3,2034) ccsolver
+2034    format('     ccsolver=',i2)
+        if(prnono>0) write(ko3,2035) prnono
+2035    format('     prnono=',i2)
+        if(prkern>0) write(ko3,2036) prkern
+2036    format('     prkern=',i2)
 	if(initwf/=0) write(ko3,2021) initwf
 2021	format('     initwf =',i4)
      	if(msolve/=0) write(ko3,2026) msolve
@@ -1155,6 +1160,7 @@ C				Transfer to allowed states
          jtmin=0; jtmax=0; absend=0.001; pset=0; llmax=-1; jset=0
 	 jump(:)=0; jbord(:)=0;  hort = 0.0; rmort = 0.0
          ccsolver=0
+         prnono=0; prkern=0
          thmin=0; thmax=10; thinc=1; nfus=0
          smallchan=1d-12; smallcoup=1d-12; msolve=0
 	 cutl=0; cutr=0; cutc=0;  quasi=-1000.

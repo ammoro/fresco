@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Plot kind=8 fort.nono blocks as 2D heatmaps in a multipage PDF.
+"""Plot NO.out or kernels.out blocks as 2D heatmaps in a multipage PDF.
 
-Requires Matplotlib. Multiple fort.nono files can be passed together.
+Requires Matplotlib. Multiple kernel dump files can be passed together.
 """
 
 from __future__ import annotations
@@ -16,14 +16,14 @@ from typing import Iterator
 
 @dataclass
 class KernelBlock:
-    record_offset: int
-    group: int
-    multipole: int
+    identifiers: tuple[int, int, int]
+    labels: tuple[str, str, str]
     rows: list[tuple[float, float, float, float]]
 
 
 def read_blocks(path: Path) -> Iterator[KernelBlock]:
     metadata: tuple[int, int, int] | None = None
+    labels: tuple[str, str, str] | None = None
     rows: list[tuple[float, float, float, float]] = []
 
     with path.open(encoding="ascii") as source:
@@ -31,14 +31,19 @@ def read_blocks(path: Path) -> Iterator[KernelBlock]:
             stripped = line.strip()
             if not stripped:
                 if metadata is not None:
-                    yield KernelBlock(*metadata, rows)
+                    if labels is None:
+                        raise ValueError(
+                            f"{path}:{line_number}: missing block labels"
+                        )
+                    yield KernelBlock(metadata, labels, rows)
                     metadata = None
+                    labels = None
                     rows = []
                 continue
 
             if stripped.startswith("# block"):
                 if metadata is not None:
-                    yield KernelBlock(*metadata, rows)
+                    yield KernelBlock(metadata, labels, rows)
                     rows = []
                 fields = stripped.split()
                 if len(fields) < 8:
@@ -51,6 +56,12 @@ def read_blocks(path: Path) -> Iterator[KernelBlock]:
                     raise ValueError(
                         f"{path}:{line_number}: invalid block metadata"
                     ) from exc
+                label_fields = fields[2:-3]
+                if len(label_fields) != 3:
+                    raise ValueError(
+                        f"{path}:{line_number}: expected three block labels"
+                    )
+                labels = (label_fields[0], label_fields[1], label_fields[2])
                 continue
 
             if stripped.startswith("#"):
@@ -85,7 +96,9 @@ def read_blocks(path: Path) -> Iterator[KernelBlock]:
             rows.append(values)
 
     if metadata is not None:
-        yield KernelBlock(*metadata, rows)
+        if labels is None:
+            raise ValueError(f"{path}: missing block labels at end of file")
+        yield KernelBlock(metadata, labels, rows)
 
 
 def plot_block(
@@ -146,9 +159,12 @@ def plot_block(
     )
     axis.set_xlabel("Separation R (fm)")
     axis.set_ylabel("Displacement (fm)")
+    identifiers = ", ".join(
+        f"{label}={value}"
+        for label, value in zip(block.labels, block.identifiers)
+    )
     axis.set_title(
-        f"{source_name}: block {page} | IFL={block.record_offset}, "
-        f"IGG={block.group}, lambda={block.multipole} ({component})"
+        f"{source_name}: block {page} | {identifiers} ({component})"
     )
     fig.colorbar(image, ax=axis, label=color_label)
     return fig
@@ -157,12 +173,15 @@ def plot_block(
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=(
-            "Plot fort.nono overlap kernels as a multipage PDF, "
+            "Plot kernel dump files as a multipage PDF, "
             "with one heatmap per block."
         )
     )
     parser.add_argument(
-        "inputs", type=Path, nargs="+", help="one or more fort.nono files"
+        "inputs",
+        type=Path,
+        nargs="+",
+        help="one or more NO.out or kernels.out files",
     )
     parser.add_argument(
         "-o",
@@ -220,7 +239,7 @@ def main() -> None:
             f"{input_path.name}.{args.component}.pdf"
         )
     else:
-        output = Path(f"nono_plots.{args.component}.pdf")
+        output = Path(f"kernel_plots.{args.component}.pdf")
     output.parent.mkdir(parents=True, exist_ok=True)
 
     if args.cmap:

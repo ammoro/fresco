@@ -98,7 +98,8 @@
      X   epc,erange,dk, nosol,nrbases,nrbmin,pralpha,pcon,rmatr,ebeta,
      X   meigs,buttle,weak,llmax,expand,hktarg,pluto,bes,dgam,
      X   chans,listcc,treneg,cdetr,smats,xstabl,nlpl,waves,
-     x   lampl,veff,kfus,wdisk,bpm,melfil,cdcc,nfus,prnono,nparameters,
+     x   lampl,veff,kfus,wdisk,bpm,melfil,cdcc,nfus,prnono,prkern,
+     x   nparameters,
      x	 smallchan,smallcoup,sumform,maxcoup,ompform,initwf,
      X	 inh,TMP,MASFIL,unitmass,finec,pel,exl,lab,lin,lex,elab,nlab
 	namelist/partition/namep,massp,zp,nex,pwf,namet,masst,zt,qval,
@@ -565,12 +566,13 @@ C
 !     x        lampl,veff,kfus,wdisk,bpm,melfil,cdcc,nfus
       
       WRITE(koe,1110) CHANS,LISTCC,TRENEG,CDETR,SMATS,XSTABL,NLPL,WAVES,
-     X        LAMPL,VEFF,KFUS,WDISK,BPM,melfil,PRNONO,cdcc,nfus
+     X        LAMPL,VEFF,KFUS,WDISK,BPM,melfil,PRNONO,PRKERN,cdcc,nfus
  1110 FORMAT(//' Trace switches are',
      X' :  CHANS =',I3,', LISTCC =',I3,', TRENEG =',I3,', CDETR =',I3
      X,', SMATS =',I3,', XSTABL =',I3,', NLPL =',I3//23x,'WAVES =',I3,
      X', LAMPL =',I3,', VEFF =',I3,', KFUS =',I3,', WDISK =',I3,
-     X', BPM =',I3,', MELFIL =',I3,', PRNONO =',I3//
+     X', BPM =',I3,', MELFIL =',I3,', PRNONO =',I3,
+     X', PRKERN =',I3//
      X23x,'CDCC =',I3,', NFUS =',I3)
       IF(PADE.GE.1.AND.(VEFF.NE.0 .OR. WAVES.NE.0)) then
         WRITE(koe,1120)
@@ -582,7 +584,10 @@ C
         endif
       IF(PRNONO.GT.0) WRITE(KOE,1124)
  1124 FORMAT(' Nonorthogonality overlap kernels will be written to ',
-     X'fort.nono.')
+     X'NO.out.')
+      IF(PRKERN.GT.0) WRITE(KOE,1126)
+ 1126 FORMAT(' Transfer coupling kernels will be written to ',
+     X'kernels.out.')
 
 	if(KFUS==0) NFUS=0
 	if(KFUS/=0) NFUS=NFUS+1		! NFUS now includes elastic channel
@@ -1620,6 +1625,9 @@ c        kind = 3 & 4 :    s.p. inelastic form factors of multipole 'ik'
          if(nono_open) close(nono_unit)
          nono_open=.false.
          prnono=0
+         if(kern_open) close(kern_unit)
+         kern_open=.false.
+         prkern=0
          chans=0; listcc=0; treneg=0; cdetr=0; smats=0; xstabl=0; 
 	 nlpl=0; waves=0; lampl=0; veff=0; kfus=0; wdisk=0
 	 cdcc=0; nfus=0; bpm=0; melfil=0; initwf=0
