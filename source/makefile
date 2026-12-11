@@ -32,7 +32,7 @@ TIME = cpu_time.o
 #FLUSH = 
  
 COMMON= globx7.o frxx0.o frxx1.o frxx2.o frxx3.o frxx4.o frxx5.o frxx6.o frxx7a.o \
-        frxx7b.o frxx8.o coulfg.o frxx9.o frxx10.o frxx11.o \
+        frxx7b.o frxx8.o coulfg.o frxx9.o frxx10.o frxx11.o lagrange_rmatrix.o \
         frxx13.o frxx16.o frxx17.o lapack.o cdc.o   $(TIME) $(FLUSH)
 
 OBJ = $(COMMON) fresco.o 
@@ -66,6 +66,7 @@ frxx10.o: globx7.o frxx10.f
 frxx11.o: globx7.o frxx11.f 
 frxx16.o: globx7.o frxx16.f 
 frxx17.o: globx7.o frxx17.f usescatwf.f
+lagrange_rmatrix.o: globx7.o lagrange_rmatrix.f
 cdc.o: globx7.o cdc.f 
 coulfg.o: globx7.o coulfg.f 
 lanecoup.o: globx7.o lanecoup.f 
