@@ -52,7 +52,7 @@
      x	    blmax(mp),bnch(mp),bipc(mp),qbl(mp),qbia(mp),
      x      qblgs(mp),qbiags(mp),qblb(mp,mp),qbiab(mp,mp),sumform,qc,
      x      maxcoup(3),static,msolve,nfus
-       integer ccsolver,prnono,prkern
+       integer ccsolver,prnono,prkern,anderson
 	logical ppwf,pwf,trnl,energy,potbin,hat,nosol,pralpha,
      x		scaled,ldep(0:10),pdep(0:1),ccbins,dry,fail3,frac,
      x          nosub,itt,treverse,complexbins,adia
@@ -69,8 +69,8 @@ c CDCC NAMELISTS FOR INPUT:
      x 		lab,lin,lex,remnant,postprior,ipcgs,dry,hktarg,unitmass,
      x          llmax,sumform,qc,la,static,expand,maxcoup,
      X          hort,rmort, ! AMM
-     x          nfus,wdisk,treverse,complexbins,initwf,ccsolver,
-     x          prnono,prkern
+     x          nfus,wdisk,treverse,complexbins,initwf,
+     x          ccsolver,anderson,prnono,prkern
         namelist/nucleus/ part,name,mass,charge,spin,parity,be,
      X			n,l,j,ia,a,kind,lmax,nch,nce,ampl
         namelist/corestates/ spin,parity,ex
@@ -85,7 +85,7 @@ c FRESCO NAMELISTS FOR OUTPUT:
 	namelist/fresco/hcm,rmatch,rintp,rsp,hnl,rnl,centre
      X   rasym,accrcy,switch,ajswtch, sinjmax,hktarg,
      X   jtmin,jtmax,absend,jump,jbord,pset,llmax,msolve,jset,
-     X   hort,rmort,ccsolver,prnono,prkern, ! AMM
+     X   hort,rmort,ccsolver,anderson,prnono,prkern, ! AMM
      x   thmin,thmax,thinc,cutl,cutr,cutc,
      x   ips,it0,iter,iblock,nnu, 
      X   nrbases,nrbmin,pralpha,pcon,meigs,rmatr,beta,
@@ -1083,6 +1083,8 @@ C				Transfer to allowed states
 	write(ko3,201) ips,it0,iter,iblock,pade,nnu
 201	format('     ips=',f7.4,'  it0=',i2,' iter=',i3,
      X	   ' iblock=',i3,' pade=',i1,' nnu=',i3)
+	if(anderson>0) write(ko3,2011) anderson
+2011	format('     anderson=',i2)
 	if(nosol) write(ko3,'(''     nosol = '',l1)') nosol
 	if(abs(smallchan)+abs(smallcoup)>0) 
      x		write(ko3,202) smallchan,smallcoup
@@ -1159,7 +1161,7 @@ C				Transfer to allowed states
          rasym=0; accrcy=0.001; switch=0; ajswtch=0; sinjmax=0 
          jtmin=0; jtmax=0; absend=0.001; pset=0; llmax=-1; jset=0
 	 jump(:)=0; jbord(:)=0;  hort = 0.0; rmort = 0.0
-         ccsolver=0
+         ccsolver=0; anderson=0
          prnono=0; prkern=0
          thmin=0; thmax=10; thinc=1; nfus=0
          smallchan=1d-12; smallcoup=1d-12; msolve=0

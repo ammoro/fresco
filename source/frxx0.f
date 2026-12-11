@@ -89,7 +89,7 @@
      X	fexch,ignore,trnl,adjq,fail,given,parall,haso(ma),foldso,cdc,
      x  complexbins
 	namelist/fresco/hcm,rmatch,rintp,hnl,rnl,centre,hnn,
-     X   hort,rmort,ccsolver, ! AMM / Log-Derivative
+     X   hort,rmort,ccsolver,anderson, ! AMM / Log-Derivative
      X   rnn,rmin,rsp, rasym,accrcy,switch,ajswtch, sinjmax,plane,
 !@     X   gailitis,gailacc,
      X   jtmin,jtmax,absend,dry,rela,nearfa,jump,jbord,pset,jset,jleast,
@@ -178,7 +178,7 @@
 !@	call defaults(TMP,MASFIL,gailitis)
 	call defaults(TMP,MASFIL)
 	jump(:) = 0 ; jbord(:) = 0
-      rmort=0 ; ccsolver=0 ! AMM / Log-Derivative
+      rmort=0 ; ccsolver=0 ; anderson=0 ! AMM / Log-Derivative
 	if(nml) then
 	 ios=0
          if(trnl) then
@@ -199,7 +199,7 @@
 	if(.not.nml) then
 		hcm=0;rmatch=0;rintp=0;hnl=0;
 		rnl=0;centre=0;hnn=0;rnn=0;rmin=0;rsp=0;
-            hort=0; rmort=0; ccsolver=0 ! AMM / Log-Derivative
+            hort=0; rmort=0; ccsolver=0; anderson=0
         read(line,1010,iostat=ios,err=10101) hcm,rmatch,rintp,hnl,
      x                            rnl,centre,hnn,rnn,rmin,rsp
 	go to 10109
@@ -431,6 +431,8 @@
       if(ccsolver.eq.2) write(koe,*)
      X  ' Driven Log-Derivative method'//
      X  ' [ccsolver=2]'
+      if(anderson.gt.0) write(koe,'(a,i2)')
+     X  ' Anderson acceleration depth = ',anderson
  1070 format(f6.4,i2,i4,2i2,a1,i3,2i4,i2,f6.2,2f8.4,2i2,2f8.6,4x,i4)
 !      write(koe,1070) ips,it0,iter,
 !     x     iblock,pade,iso,nnu,maxl,minl,mtmin,epc,erange,dk,inh,plane
@@ -1617,7 +1619,8 @@ c        kind = 3 & 4 :    s.p. inelastic form factors of multipole 'ik'
 	 jump(:,:)=0; jbord(:)=0; nearfa=0 ; jleast=0.
          kqmax=0; pp=0; thmin=0; thmax=180; thinc=1; koords=0; dgam=0
 	 cutl=0; cutr=0; cutc=0; smallchan=0; smallcoup=0
-         ips=0; it0=0; iter=0; fatal=.true.; iblock=0; pade=0; 
+         ips=0; it0=0; iter=0; fatal=.true.; iblock=0; pade=0;
+         anderson=0
 	 psiren=.false.; iso=' '; nnu=0; maxl=0; minl=0; mtmin=0; 
          epc=0; erange=0; dk=0;  nosol=.false.; 
 	 nrbases=0; nrbmin=0; pcon=0; pralpha=.false.; rmatr=0

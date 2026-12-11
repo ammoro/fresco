@@ -88,11 +88,14 @@
      x	   rhsb(:),psi(:,:)
 	integer,allocatable:: ipiv(:)
 	logical,allocatable:: donell(:,:)
-	real*8 bpot(n,nch),phi3(nch),EB,rhsprob(nbasi*2)
+	logical lagmesh
+	real*8 bpot(n,nch),phi3(nch),EB,
+     X       rhsprob(max(1,2*abs(nbasi)))
 	complex*16 Rmat(nch,nch),Kmat(nch,nch),Smatr(nch,nch),TC,
      X		logd(nch),Rmati,Rex0,Rmat0,SMAT(nch)
 	integer nodmin(nch),info,nop,iop(nch),failed,mfails,nodest(nch),
      X          nbasis(nch),nbas0(nch),nb0,nbmax,NS,IS,nb,ii,ifout
+	integer laginfo
 	parameter(imp=60)
 	parameter (fracshift=0.25, mfails=5, tr=.true., prba=.false.,
      x             allorder_exch=.true.)
@@ -128,6 +131,8 @@ C
 	pauli = .false.
 	r_added = .false.
 	rm_vec(:,:) = 0.; rm_energy(:)=0.; rm_set(:)=.false.
+	lagmesh = nbasi.lt.0
+	nbas = abs(nbasi)
 
 	  rmrad1 = (n-1)*HP(1)  ! channel 1
 	  conv = -1d0/coef(1)
@@ -139,10 +144,12 @@ C
 	    write(imp,'(/''  Basis states for J ='',f6.1,a1,'' @'',
      x      f8.4,'' MeV;'',f8.4,'' fm;'',i6,'' terms, buttle ='',i2/)') 
      x       jtotal,PSIGN(PARITY+2),ECM(INITL(1),1),rmrad1,
-     x       nbasi,buttle
+     x       nbas,buttle
 	    write(imp,191) ebeta,beta,t,weak
 191	     format('   ebeta,beta,bp =',3f10.5,';  weak',
      x           ' if penetrability < ',1p,e10.2)
+	    if(lagmesh.and.nbas.gt.0) write(imp,*)
+     X          ' Bloch/Lagrange mesh: no Buttle correction'
 	    endif
 
          DO 18 C=1,NCH
@@ -235,7 +242,6 @@ C
 	  endif
 	 enddo
 	
-	nbas = nbasi
 	do ip=1,nvars
 	  if(srch_kind(ip)==3.and.abs(JTOTAL-srch_jtot(ip))<.1
      x       .and.abs(PARITY-srch_par(ip))<.1 .and. srch_nopot(ip)) then
@@ -246,6 +252,29 @@ C
 	  endif
 	  enddo
 
+	if(lagmesh.and.nbas.gt.0) then
+	  if(FLIP.or.any(BLOCKD(1:NCH))) then
+	    write(KO,*) 'Lagrange feature flags: NL=',NL,' FLIP=',FLIP,
+     X                    ' NONO=',ISNONO,' Pauli=',
+     X                    any(BLOCKD(1:NCH))
+	    write(KO,*) 'Bloch/Lagrange R-matrix does not support',
+     X                    ' exchange or Pauli blocking.'
+	    call ABEND(35)
+	  endif
+	  call LAGRANGE_RMAT(NCH,N,NBAS,rmrad1,HP,LVAL,LL1,COEF,
+     X         ECM(1,1),BETA,FORMF,CLIST,NCLIST,NFLIST,SYMM,
+     X         MR,CHNO,NL,NLO,NLN,NLC,MLT,MLM,CUTVAL,ICUTC,
+     X         RMAT,LAGINFO)
+	  if(LAGINFO.ne.0) then
+	    if(LAGINFO.eq.5) write(KO,*)
+     X         'Lagrange nonlocal kernels require equal channel meshes.'
+	    write(KO,*) 'Bloch/Lagrange R-matrix failed, code ',
+     X                    LAGINFO
+	    call ABEND(36)
+	  endif
+	  if(final) write(KO,*) 'Bloch/Lagrange mesh points/channel =',
+     X                        NBAS
+	else
 	allocate(ybas(n,nch,0:nbas*mag),alpha(nch,nbas*mag))
 
 	  ybas(:,:,:) = 0.
@@ -630,8 +659,9 @@ C			L.U decomposition of Hamiltonian-E matrix
 	  endif ! prrm
 C
 	endif   ! nb0>0   (else Rmat=0 + buttle)
+	endif   ! lagrange mesh / shooting basis
 
-	if(buttle<4.and.nbas>0) then
+	if(.not.lagmesh.and.buttle<4.and.nbas>0) then
 C********************************************** `Exact' Buttle Correction
 	  allocate(phic(nch),rhsb(nd))
 	  if(mod(buttle,2)==0) allocate(yc(n))
@@ -744,13 +774,13 @@ C 	Correct diagonal elements of full R-matrix:
      X		f8.4,f7.4,'-',f8.4,f7.4,' =>',2f10.5,I3,L2,f5.2)
   150   continue
 	endif
-	if(prrm.and.buttle<4.and.nbas>0) then
+	if(.not.lagmesh.and.prrm.and.buttle<4.and.nbas>0) then
 !	   write(imp,*) ' Exact uncoupled r*R matrix diagonal:'
 !   	   write(imp,45) nch,(phic(i) , i=1,nch)
 	   write(imp,*) ' r*R matrix diagonal (with Buttle correction):'
    	   write(imp,45) nch,(Rmat(i,i) , i=1,nch)
 	  endif
-	  if(buttle<4.and.nbas>0) then
+	  if(.not.lagmesh.and.buttle<4.and.nbas>0) then
 	     deallocate(phic,rhsb)
 	     if(mod(buttle,2)==0) deallocate(yc)
 	     endif

@@ -3354,6 +3354,122 @@ C        Reuse homogeneous operators from first pass (REPEAT = .TRUE.).
       RETURN
       END
 
+      SUBROUTINE ANDERSON_SOURCE(SRC,QOLD,N,NCH,NCCAP,DEPTH,GHIST,
+     X                           RHIST,NHIST)
+      use parameters
+      IMPLICIT NONE
+      INTEGER N,NCH,NCCAP,DEPTH,NHIST
+      COMPLEX*16 SRC(MAXN,MAXCH),QOLD(N,NCCAP)
+      COMPLEX*16 GHIST(N,NCCAP,DEPTH+1),RHIST(N,NCCAP,DEPTH+1)
+      COMPLEX*16,ALLOCATABLE:: A(:,:),B(:),RQR(:,:)
+      COMPLEX*16 TEMP
+      INTEGER NVEC,NCOLS,I,C,J,K,IDX,PASS
+      REAL*8 RCOND,COEFN,COLNORM,RDIAG
+      LOGICAL MIXED,RANKOK
+
+      GHIST(1:N,1:NCH,DEPTH+1)=SRC(1:N,1:NCH)
+      RHIST(1:N,1:NCH,DEPTH+1)=SRC(1:N,1:NCH)-QOLD(1:N,1:NCH)
+      MIXED=.FALSE.
+      COEFN=0.D0
+      RANKOK=.FALSE.
+      NVEC=N*NCH
+      NCOLS=NHIST
+      IF(NCOLS.GT.0) THEN
+         ALLOCATE(A(NVEC,NCOLS),B(NCOLS),RQR(NCOLS,NCOLS))
+         IDX=0
+         DO C=1,NCH
+            DO I=1,N
+               IDX=IDX+1
+               DO J=1,NCOLS
+                  A(IDX,J)=RHIST(I,C,J)-RHIST(I,C,DEPTH+1)
+               ENDDO
+            ENDDO
+         ENDDO
+         RCOND=1.D-10
+         RQR=(0.D0,0.D0)
+         RANKOK=.TRUE.
+         DO J=1,NCOLS
+            COLNORM=0.D0
+            DO IDX=1,NVEC
+               COLNORM=COLNORM+ABS(A(IDX,J))**2
+            ENDDO
+            COLNORM=SQRT(COLNORM)
+            DO PASS=1,2
+               DO K=1,J-1
+                  TEMP=(0.D0,0.D0)
+                  DO IDX=1,NVEC
+                     TEMP=TEMP+CONJG(A(IDX,K))*A(IDX,J)
+                  ENDDO
+                  RQR(K,J)=RQR(K,J)+TEMP
+                  DO IDX=1,NVEC
+                     A(IDX,J)=A(IDX,J)-TEMP*A(IDX,K)
+                  ENDDO
+               ENDDO
+            ENDDO
+            RDIAG=0.D0
+            DO IDX=1,NVEC
+               RDIAG=RDIAG+ABS(A(IDX,J))**2
+            ENDDO
+            RDIAG=SQRT(RDIAG)
+            IF(RDIAG.LE.RCOND*COLNORM) THEN
+               RANKOK=.FALSE.
+               EXIT
+            ENDIF
+            RQR(J,J)=RDIAG
+            A(:,J)=A(:,J)/RDIAG
+         ENDDO
+         IF(RANKOK) THEN
+            DO J=1,NCOLS
+               B(J)=(0.D0,0.D0)
+               DO C=1,NCH
+                  DO I=1,N
+                     IDX=(C-1)*N+I
+                     B(J)=B(J)-CONJG(A(IDX,J))*
+     X                    RHIST(I,C,DEPTH+1)
+                  ENDDO
+               ENDDO
+            ENDDO
+            DO J=NCOLS,1,-1
+               DO K=J+1,NCOLS
+                  B(J)=B(J)-RQR(J,K)*B(K)
+               ENDDO
+               B(J)=B(J)/RQR(J,J)
+            ENDDO
+            COEFN=SUM(ABS(B(1:NCOLS)))
+            IF(COEFN.LE.10.D0) THEN
+               DO C=1,NCH
+                  DO I=1,N
+                     SRC(I,C)=GHIST(I,C,DEPTH+1)
+                     DO J=1,NCOLS
+                        SRC(I,C)=SRC(I,C)+B(J)*
+     X                     (GHIST(I,C,J)-GHIST(I,C,DEPTH+1))
+                     ENDDO
+                  ENDDO
+               ENDDO
+               MIXED=.TRUE.
+            ENDIF
+         ENDIF
+         DEALLOCATE(A,B,RQR)
+      ENDIF
+
+      IF(.NOT.MIXED) NHIST=0
+      IF(NHIST.GE.DEPTH) THEN
+         IF(DEPTH.GT.1) THEN
+            GHIST(1:N,1:NCH,1:DEPTH-1)=
+     X         GHIST(1:N,1:NCH,2:DEPTH)
+            RHIST(1:N,1:NCH,1:DEPTH-1)=
+     X         RHIST(1:N,1:NCH,2:DEPTH)
+         ENDIF
+         I=DEPTH
+      ELSE
+         NHIST=NHIST+1
+         I=NHIST
+      ENDIF
+      GHIST(1:N,1:NCH,I)=GHIST(1:N,1:NCH,DEPTH+1)
+      RHIST(1:N,1:NCH,I)=RHIST(1:N,1:NCH,DEPTH+1)
+      RETURN
+      END
+
       SUBROUTINE ERWIN_LOGDER_WF(PSI,NICH,WREQ,ECM,COEF,FORMF,NF,
      X  FORMFR,CH,REPEAT,EL,SMAT,L,JVAL,CORESP,LL1,NEQS,IEX,N,H,M,MD,
      X  SCL,RENORM,AL,RE,IC,SHOW,SHSMAT,SMATEL,CUTOFF,PTYPE,FIM,FIMD,

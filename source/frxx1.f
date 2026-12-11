@@ -95,6 +95,7 @@ C
 C    SOLVING THE COUPLED EQUATIONS
 C    -----------------------------
       COMPLEX*16 C6,C7,S,CI
+      COMPLEX*16,ALLOCATABLE:: AND_G(:,:,:),AND_R(:,:,:),AND_Q(:,:)
       INTEGER NEX(MXP+1),BAND(2,MXP,MXX),COPY(2,MXP,MXX,2),
      X        ITC(MXP,MXX),CPOT(MXP,MXX),PTYPE(8,MLOC),M1
       INTEGER QNF(19,MSP),BHEAD(2,2,0:9), NSTEPD
@@ -135,6 +136,7 @@ C    -----------------
 	integer LAST,J2LAST,J2,KNLAST
 	integer I1,I2,IX1,IX2,LAM1,LAM2
 	integer NJTOTAL,IJTOTAL
+	integer AND_NHIST
 ! AMM --------------------------------------
       real*8 rturnc
       real*8 x1,ecmi,ecmf,triangle,mp,mt,ep,et,erel,mbig,msmall
@@ -1688,10 +1690,30 @@ C    SOLVING THE SET OF COUPLED CHANNELS FOR EACH INCOMING CHANNEL
 C    -------------------------------------------------------------
       REPEAT = .FALSE.
 	SKIP(:,1) = .false.
+      IF(ANDERSON.LT.0.OR.ANDERSON.GT.8) THEN
+         WRITE(KO,*) 'ANDERSON must be between 0 and 8: ',ANDERSON
+         CALL ABEND(33)
+      ENDIF
+      IF(ANDERSON.GT.0.AND.CCSOLVER.NE.2) THEN
+         WRITE(KO,*) 'ANDERSON acceleration requires CCSOLVER=2.'
+         CALL ABEND(34)
+      ENDIF
+      IF(ANDERSON.GT.0) THEN
+         IF(ALLOCATED(AND_G)) THEN
+            IF(SIZE(AND_G,1).NE.N.OR.SIZE(AND_G,2).NE.MAXCH.OR.
+     X         SIZE(AND_G,3).NE.ANDERSON+1)
+     X         DEALLOCATE(AND_G,AND_R,AND_Q)
+         ENDIF
+         IF(.NOT.ALLOCATED(AND_G)) THEN
+            ALLOCATE(AND_G(N,MAXCH,ANDERSON+1))
+            ALLOCATE(AND_R(N,MAXCH,ANDERSON+1),AND_Q(N,MAXCH))
+         ENDIF
+      ENDIF
       DO 700 JIN=1,MINTL
          EL = INITL(JIN)
          JPSET = JPSET + 1
          IF(JSET.GT.0 .AND. JPSET.GT.JSET) GO TO 700
+         AND_NHIST=0
          DO 360 C=1,NCH
           SOMA(C,1) = 0.0
           SIMPLE(C) = .TRUE.
@@ -1737,6 +1759,8 @@ C
       ENDIF
       DO 520 ITNL=1,NSOLI
        call flush(6)
+      IF(ANDERSON.GT.0.AND.ITNL.GT.1)
+     X   AND_Q(1:N,1:NCH)=SRC(1:N,1:NCH)
       IF(.NOT.REPEAT) THEN
 C
          DO 438 C=1,NCH
@@ -2013,6 +2037,10 @@ C
      X      NF,  NCH,NL,EMPTY,MLT,NLC,SMATL,CLIST,NCLIST,NFLIST,CHNO,
      X    NPOST.AND.ITNL+1.LT.NSOLI,NPRIOR,SRC,ECM(1,2),SAME,
      X        FORMF,FORMF,LOCFIL,ECM(1,1),LVAL)
+C
+      IF(ANDERSON.GT.0.AND.ITNL.GT.1)
+     X CALL ANDERSON_SOURCE(SRC,AND_Q,N,NCH,MAXCH,ANDERSON,AND_G,
+     X                     AND_R,AND_NHIST)
 C
       DO 510 C=1,NCH
   510  IF(DISCIT) write(8,rec=NCH+C) SRC(1:N,C)
