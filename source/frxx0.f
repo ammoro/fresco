@@ -89,7 +89,7 @@
      X	fexch,ignore,trnl,adjq,fail,given,parall,haso(ma),foldso,cdc,
      x  complexbins
 	namelist/fresco/hcm,rmatch,rintp,hnl,rnl,centre,hnn,
-     X   hort,rmort,ccsolver,anderson, ! AMM / Log-Derivative
+     X   hort,rmort,ccsolver,anderson,rmsolve,nrseg, ! AMM + Lagrange solvers
      X   rnn,rmin,rsp, rasym,accrcy,switch,ajswtch, sinjmax,plane,
 !@     X   gailitis,gailacc,
      X   jtmin,jtmax,absend,dry,rela,nearfa,jump,jbord,pset,jset,jleast,
@@ -178,7 +178,7 @@
 !@	call defaults(TMP,MASFIL,gailitis)
 	call defaults(TMP,MASFIL)
 	jump(:) = 0 ; jbord(:) = 0
-      rmort=0 ; ccsolver=0 ; anderson=0 ! AMM / Log-Derivative
+      rmort=0 ; ccsolver=0 ; anderson=0 ; rmsolve=0 ; nrseg=0
 	if(nml) then
 	 ios=0
          if(trnl) then
@@ -505,16 +505,27 @@ C
 !why?	   m = mrm
 !why?	   md = mrm - 6
 	   buttle = max(0,min(buttle,4))
+	   if(rmsolve.lt.0.or.rmsolve.gt.6) then
+	     write(koe,*) ' rmsolve =',rmsolve,
+     x        ' invalid (0-6), reset to 0'
+	     rmsolve = 0
+	   endif
+	   if(nrseg.lt.0) then
+	     write(koe,*) ' nrseg =',nrseg,' invalid, reset to 0'
+	     nrseg = 0
+	   endif
 	   rterms = rterms .or. nrbases/=0
        if(rterms) then
            if(nrbmin==0) nrbmin = nrbases
          write(koe,1077) nrbases,nrbmin,buttle,buttles(buttle),
-     x                   pralpha,pcon,meigs,rmatr,ebeta,weak,bes
+     x                   pralpha,pcon,meigs,rmatr,ebeta,weak,bes,rmsolve
  1077    format(/'  R-MATRIX SOLUTIONS with <=',i3,' basis',
      X  '  states/channel , and at least',i3,' states.',/
      X  '   buttle=',i1,'=',a10,', pralpha=',L1,', pcon=',i2,
      X     ', meigs =',i4,', Rmatr =',f8.4,', ebeta =',2f8.4,
-     x     ', weak =',f8.5,', BeS =',L2/)
+     x     ', weak =',f8.5,', BeS =',L2,', rmsolve =',i2,
+     x     ' (0=legacy bundled LU, 1-6=HPRMAT)')
+         write(koe,*) '  Lagrange intervals nrseg =',nrseg
         endif
       	if (abs(rasym)>eps) then
          if(0.0.lt.rasym.and.rasym.le.min(rmatr,abs(rmatch))) then
@@ -1625,6 +1636,7 @@ c        kind = 3 & 4 :    s.p. inelastic form factors of multipole 'ik'
          epc=0; erange=0; dk=0;  nosol=.false.; 
 	 nrbases=0; nrbmin=0; pcon=0; pralpha=.false.; rmatr=0
          buttle=0; meigs=0; ebeta(:)=0.; weak=1e-3; llmax=-1
+         rmsolve=0; nrseg=0
          if(nono_open) close(nono_unit)
          nono_open=.false.
          prnono=0

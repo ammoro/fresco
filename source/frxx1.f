@@ -1716,7 +1716,7 @@ C    -------------------------------------------------------------
          AND_NHIST=0
          DO 360 C=1,NCH
           SOMA(C,1) = 0.0
-          SIMPLE(C) = .TRUE.
+          SIMPLE(C) = (ANDERSON.EQ.0)
           SKIP(C,2) = .FALSE.
 C                      SKIP(C,1) = SOURCE SAME AS LAST TIME
 C                      SKIP(C,2) = FED(C) = SOURCE TERM NON ZERO
@@ -1759,8 +1759,11 @@ C
       ENDIF
       DO 520 ITNL=1,NSOLI
        call flush(6)
-      IF(ANDERSON.GT.0.AND.ITNL.GT.1)
+      IF(ANDERSON.GT.0.AND.ITNL.GT.2)
      X   AND_Q(1:N,1:NCH)=SRC(1:N,1:NCH)
+C     Anderson history starts at ITNL>2: the ITNL=1->2 transition switches
+C     REPEAT (homogeneous to driven), so that residual does not belong to
+C     the driven fixed-point map and must not enter the mixing history.
       IF(.NOT.REPEAT) THEN
 C
          DO 438 C=1,NCH
@@ -2038,7 +2041,7 @@ C
      X    NPOST.AND.ITNL+1.LT.NSOLI,NPRIOR,SRC,ECM(1,2),SAME,
      X        FORMF,FORMF,LOCFIL,ECM(1,1),LVAL)
 C
-      IF(ANDERSON.GT.0.AND.ITNL.GT.1)
+      IF(ANDERSON.GT.0.AND.ITNL.GT.2)
      X CALL ANDERSON_SOURCE(SRC,AND_Q,N,NCH,MAXCH,ANDERSON,AND_G,
      X                     AND_R,AND_NHIST)
 C

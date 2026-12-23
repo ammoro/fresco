@@ -37,10 +37,12 @@
  	real*8 masst,massp,jp(mp),jt,ep(mp),bstart(mp),bhat(mp),mass
         real*8 cspinn(mp),cenergyn(mp),jcoremax,jcore,jcom,qbj(mp),j1
         real*8 sa(mp,mp),ampl(mp),qbjgs(mp),qbjb(mp,mp),expand(11)
+        real*8 beefv(mp),etb(mp),jtb(mp),quasiin,quasiout
      	complex qscale(0:5)
 	integer parityn(8),bandp(mp),bl(mp),q,nnp(mp,mp),pset,jset,
      x          lpp(8),nodpp(8,mp),pauli,trans,knex(mp),bia(mp),
      x          n(mp),ngs(mp)
+      integer kpv(mp),btb(mp),nex1,nex2,ib1,ib2
 	character*8 namep,namet,part,name,namen(8)
 	character cpwf,citt,cset
 	integer jump(6),cpot,pade,pel,exl,reor,type,nchgs,
@@ -52,14 +54,15 @@
      x	    blmax(mp),bnch(mp),bipc(mp),qbl(mp),qbia(mp),
      x      qblgs(mp),qbiags(mp),qblb(mp,mp),qbiab(mp,mp),sumform,qc,
      x      maxcoup(3),static,msolve,nfus
-       integer ccsolver,prnono,prkern,anderson
+       integer ccsolver,prnono,prkern,anderson,rmsolve,nrseg
 	logical ppwf,pwf,trnl,energy,potbin,hat,nosol,pralpha,
      x		scaled,ldep(0:10),pdep(0:1),ccbins,dry,fail3,frac,
-     x          nosub,itt,treverse,complexbins,adia
+     x          nosub,itt,treverse,complexbins,adia,iftr,iftrv(mp)
 
 c CDCC NAMELISTS FOR INPUT:
         namelist/cdcc/ hcm,rmatch,rintp,rsp,
      x          elab,quasi,ips,it0,iter,pset,msolve,jset,adia,
+     x          quasiin,quasiout,
      X		rasym,accrcy,switch,ajswtch,sinjmax, cutl,cutr,cutc,
      X	        absend,jtmin,jump,jbord,nnu, ncoul,reor,q,ipc,iscgs,hat,
      X		listcc,smats,veff,chans,xstabl, nk, thmin,thmax,thinc,
@@ -70,22 +73,22 @@ c CDCC NAMELISTS FOR INPUT:
      x          llmax,sumform,qc,la,static,expand,maxcoup,
      X          hort,rmort, ! AMM
      x          nfus,wdisk,treverse,complexbins,initwf,
-     x          ccsolver,anderson,prnono,prkern
+     x          ccsolver,anderson,prnono,prkern,rmsolve,nrseg
         namelist/nucleus/ part,name,mass,charge,spin,parity,be,
      X			n,l,j,ia,a,kind,lmax,nch,nce,ampl
         namelist/corestates/ spin,parity,ex
         namelist/bin/ spin,parity,step,start,end,energy,n,l,j,isc,ipc,
-     X			kind,lmax,nch,ia,il,ampl,a
+     X			kind,lmax,nch,ia,il,ampl,a,iftr,kbpot,beef
         namelist/potential/ part,a1,a2,rc,ac,v,vr0,a,w,wr0,aw,
      X		wd,wdr0,awd,vso,rso0,aso,shape,freal,fimag,
      x          vsot,rsot0,asot,l,parity,nosub,itt,
-     x          beta2,beta3,idef,beta2c,beta3c,beta2m,beta3m
+     x          beta2,beta3,idef,beta2c,beta3c,beta2m,beta3m,kbpot
 
 c FRESCO NAMELISTS FOR OUTPUT:
 	namelist/fresco/hcm,rmatch,rintp,rsp,hnl,rnl,centre
      X   rasym,accrcy,switch,ajswtch, sinjmax,hktarg,
      X   jtmin,jtmax,absend,jump,jbord,pset,llmax,msolve,jset,
-     X   hort,rmort,ccsolver,anderson,prnono,prkern, ! AMM
+     X   hort,rmort,ccsolver,anderson,prnono,prkern,rmsolve,nrseg,
      x   thmin,thmax,thinc,cutl,cutr,cutc,
      x   ips,it0,iter,iblock,nnu, 
      X   nrbases,nrbmin,pralpha,pcon,meigs,rmatr,beta,
@@ -268,16 +271,19 @@ c FRESCO NAMELISTS FOR OUTPUT:
 !        namelist/bin/ spin,parity,start,step,end,energy,n,l,j,isc,
 !			kind,lmax
 	ib = 1
+	ib1=1; ib2=0  ! AMoro iftr port: entrance / transfer state counts
 	kn = 0
 	spin=0; parity=0; step=0; end=0; energy=.false.; l=0; j=0; n=0
 	spinl = -1.; parityl = 0; ia=1; 
 	  bkind(:)=0; blmax(:)=0; bnch(:)=0; bipc(:)=0;  ba(:)=0
+	  iftrv(:)=.false.; kpv(:)=0; beefv(:)=0.
+	  etb(:)=0.; jtb(:)=0.; btb(:)=0
 	  bmid(:) = 0; bisc(:) = 0; bstart(:) = 0; bend(:) = 0
  25	 ios=0
 	 l=0  ! added for AM 
 	 step=0; start = -101.; isc=0; ! ipc=0; 
 	 nch=0; lmax=0; type=0; kind=0; il=0; ninw=1
-	 ampl(:)=0.; a=0.
+	 ampl(:)=0.; a=0.; iftr=.false.; kbpot=0; beef=0.
          if(trnl) then
 	 read(ki,nml=bin,IOSTAT=ios,end=26,err=26)
 	 else
@@ -332,8 +338,20 @@ c FRESCO NAMELISTS FOR OUTPUT:
          do 28 inw=1,ninw
           do 29 ie=1,ne
 	  ib = ib+1
-	  jp(ib) = spin
-	  bandp(ib) = parity
+	  iftrv(ib)=iftr
+	  kpv(ib)=kbpot
+	  beefv(ib)=beef
+	  if(.not.iftr) then
+	   ib1=ib1+1
+	   jp(ib) = spin
+	   bandp(ib) = parity
+	  else
+	   ib2=ib2+1
+	   jtb(ib) = spin
+	   btb(ib) = parity
+	   jp(ib)=0.; bandp(ib)=0  ! copyp=1 states: projectile part copied from state 1 (cf. cdc4fam)
+	   ep(ib)=0.
+	  endif
 	  nnp(ib,inw) = n(inw)
 	  if(spinn(3)<0.1.and..not.ccbins) then
 		l = spin
@@ -401,7 +419,9 @@ c FRESCO NAMELISTS FOR OUTPUT:
      x			/(((xk+kstep)**3-xk**3)*c1) * bound
           bmid(ib) = abs(bstart(ib)+bend(ib))*0.5 * bound
 	  if(.not.hat) bhat(ib) = bmid(ib)
-	  if(quasi>-100) bhat(ib) = quasi
+	  if((quasi>-100).and.(.not.iftrv(ib))) bhat(ib) = quasi
+	  if((quasiin>-100).and.(.not.iftrv(ib))) bhat(ib) = quasiin
+	  if((quasiout>-100).and.(iftrv(ib))) bhat(ib) = quasiout
           
 29	  enddo  ! ne (energy loop for bin line)
 28        enddo  ! inw (inwaves)
@@ -410,8 +430,19 @@ c FRESCO NAMELISTS FOR OUTPUT:
 	  spinl = spin; parityl = parity
 	  go to 25
 30	  nex = ib
+	  nex1 = ib1
+	  nex2 = ib2
+	  write(koe,*) ' CDC bins total/incoming/transfer ',
+     x nex,nex1,nex2
 	  do 32 ib=2,nex
-32 	  ep(ib) = begs + bhat(ib)
+	  if(.not.iftrv(ib)) then
+	   ep(ib) = begs + bhat(ib)
+	  else if(abs(beefv(ib))>0d0) then
+	   etb(ib) = bepp(6)+beefv(ib)
+	  else
+	   etb(ib) = bepp(6)+bhat(ib)
+	  endif
+32	  continue
 	  jp(1)=spinn(1) 
 	  bandp(1)=parityn(1)
 	  ep(1) = 0.
@@ -518,17 +549,27 @@ c FRESCO NAMELISTS FOR OUTPUT:
 	if(trans<0) then 
 		icm=icp
 		icp=icp-1
+		if(pauli>0) icp=icp-1 ! Pauli partition after transfer (cf. cdc4fam.f)
 		endif
 ! 		write(6,*) 'icm,icp =',icm,icp
        do 61 ic=1,icm
    	 if(ic==1) then
 	   namep=namen(1) ; massp=massn(1); zp=chargen(1)
    	   namet=namen(4) ; masst=massn(4); zt=chargen(4)
-	   nexc=nex
+	   nexc=nex1
+	 else if(ic==icm.and.pauli>0.and.trans<0) then
+	   namep=namen(2) ; massp=massn(2); zp=chargen(2)
+   	   namet=namen(4)(1:6)//'+'//namen(3)(1:1)
+           masst=massn(4)+massn(3)
+           zt=chargen(4)+chargen(3)
+	   nexc = -1
+           jp(1)=spinn(2); bandp(1)=parityn(2); ep(1) = 0.
+           jt=jpp(2)
+           if(pauli>1) write(koe,*) 'pauli>1+trans<0 unsupported'
 	 else if(ic>icp) then
 	   namep=namen(5) ; massp=massn(5); zp=chargen(5)
    	   namet=namen(6) ; masst=massn(6); zt=chargen(6)
-	   nexc = 1
+	   nexc = nex2+1
 	   jp(1)=spinn(5); bandp(1)=parityn(5); ep(1) = 0.
 	   jt   =spinn(6); bandt   =parityn(6); et    = 0.
 ! 		write(6,*) 'Transfer ',namep,namet
@@ -558,6 +599,7 @@ c FRESCO NAMELISTS FOR OUTPUT:
 	 if(ic==1) qval = begs
 	 if(trans>0.and.ic>icp) qval = begs-bepp(5)+bepp(6)
 	 if(trans<0.and.ic>icp) qval =             +bepp(6)
+	 if(ic==icm.and.pauli>0.and.trans<0) qval=0.
 !	 ppwf = pwf.and.ic==1
 	 ppwf = pwf
 	 cpwf = 'F'; if(ppwf) cpwf='T'
@@ -570,7 +612,7 @@ c FRESCO NAMELISTS FOR OUTPUT:
      X       '            namet=''',a8,''' masst=',f8.4,' zt=',i3,
      X       ' qval=',f8.4,'/')
 
-      do 60 ia=1,abs(nexc)
+      do 60 ia=1,nex
 !      read(ki,1150)  jp(ia),  copyp,bandp ,ep,   cpot,
 !    X		jt,  copyt,bandt ,et
 	copyt=0
@@ -580,14 +622,30 @@ c FRESCO NAMELISTS FOR OUTPUT:
 	   if(ic>=2) jt = jpp(ic)
 	   bandt=parityn(4); et=0.; copyt=0
           endif
-	  if(pauli>0.and.ic>1.and.ic<=pauli+1) then
+	  if(ic==icm.and.pauli>0.and.trans<0) then
+	    bandt=9*parityn(4)
+	    if(mod(lpp(2),2)/=0) bandt=-bandt
+	    et = -bepp(2)
+	   else if(pauli>0.and.trans>=0.and.ic>1.and.ic<=pauli+1) then
 	    bandt=9*bandt
+	    if(mod(lpp(ic),2)/=0) bandt=-bandt
 	    et = -bepp(ic)
 	   endif
 	else
-	  bandt=0; copyt=1
+	  if(ic==icm.and.pauli>0.and.trans<0) then
+	   go to 60
+	  else if(ic==1) then
+	   if(iftrv(ia)) go to 60
+	   bandt=0; copyt=1
+	  else if(ic>icp) then
+	   if(.not.iftrv(ia)) go to 60
+	   jt=jtb(ia); bandt=btb(ia); et=etb(ia); copyt=0
+	  else
+	   go to 60
+	  endif
 	endif
 	copyp=0
+	if(ic>icp.and.ia>1) copyp=1  ! transfer-bin states (iftr port)
 	cpot=ic
 	if(ic==1.and.adia)ep(2:nexc)=0
 	if(ic==1+max(1,pauli)+1) cpot=6
@@ -595,12 +653,19 @@ c FRESCO NAMELISTS FOR OUTPUT:
        write(ko1,1150) jp(ia),  copyp,bandp(ia) ,ep(ia),  cpot,
      X		jt,  copyt,bandt ,et
        write(kos,11511) jp(ia),  bandp(ia) ,ep(ia),cpot
-       if(copyt==0) write(kos,1153) jt,  bandt ,et
+       if(copyt==0.and.copyp/=0) then
+        write(kos,1156) jt,  bandt ,et
+        write(kos,1155) copyp
+       else if(copyt==0) then
+        write(kos,1153) jt,  bandt ,et
+       endif
        if(copyt/=0) write(kos,1154) copyt
  1150 format(f4.1,2i2,f8.4,8x,i4,2x,f4.1,2i2,f8.4)
 11511 format(' &States jp=',f4.1,' ptyp=',i2,' ep=',f8.4,'  cpot=',i3)
  1153 format('         jt=',f4.1,' ptyt=',i2,' et=',f8.4,'/')
  1154 format('         copyt=',i2,'/')
+ 1155 format('         copyp=',i2,'/')
+ 1156 format('         jt=',f4.1,' ptyt=',i2,' et=',f8.4)
    60	continue
    61	continue
    62	write(ko1,*) 
@@ -621,6 +686,7 @@ c FRESCO NAMELISTS FOR OUTPUT:
          beta2c=0; beta3c=0; beta2m=0; beta3m=0
 	 p(:) = 0
 	 l = -1; parity=0
+	 kbpot=0
          itmin=0
 	 ios=0
          if(trnl) then
@@ -653,6 +719,7 @@ c FRESCO NAMELISTS FOR OUTPUT:
             pdep(-(parity-1)/2) = .true.
             kp=10-(parity-1)/2
             endif
+	if(kbpot/=0) kp=kbpot
 	if(kp==0) then
 	 write(6,*) ' Potential ',part,' NOT RECOGNISED! Stop'
 	 stop
@@ -797,7 +864,7 @@ c FRESCO NAMELISTS FOR OUTPUT:
 	
 
 	ic1 = 1; ic2 = 2; ini=1; sn=spinn(3)
-	er=0; dm=0; e=0
+	er=0; dm=0; if(nex2>0) dm=massn(3); e=0
         nkin = nk
 
       kn2 = 0
@@ -812,6 +879,12 @@ c FRESCO NAMELISTS FOR OUTPUT:
       kn1 = kn2+1
       knex(ia) = kn1
       kbpot = 4
+      ini=1; ic2=2
+      if(iftrv(ia)) then
+       ini=2
+       ic2=icp+1
+       kbpot=6+ini
+      endif
       nn= 0
       l = bl(ia)
       lmax = blmax(ia)
@@ -819,13 +892,14 @@ c FRESCO NAMELISTS FOR OUTPUT:
       ipc = bipc(ia)
       j = bj(ia)
       iai = bia(ia)
-      if(potbin.and.ia>1.and.
+      if(potbin.and.ia>1.and..not.iftrv(ia).and.
      &   ((l.ne.bl(1).or.abs(j-bj(1))>.1.or.iai.ne.bia(1))
      &      .or.ccbins)) then
          kbpot=5
 	 if(ldep(l)) kbpot=10+l
          if(pdep(mod(l,2))) kbpot=10+mod(l,2)
 	 endif
+      if(kpv(ia)/=0) kbpot=kpv(ia)
       isc = bisc(ia)
       be = -bmid(ia)
       nk = nkin
@@ -885,10 +959,18 @@ c FRESCO NAMELISTS FOR OUTPUT:
 	endif
       	  write(kos,8524) kind,nn,l,lmax,sn,j,nam,amp
 	if(nk/=0.or.abs(er)>eps) then
-          write(kos,8525) kbpot,be,isc,ipc,nk,-er
+	 if(dm/=0) then
+	  write(kos,8527) kbpot,be,isc,ipc,nk,-er,dm
 	 else
-          write(kos,8526) kbpot,be,isc,ipc
+	  write(kos,8525) kbpot,be,isc,ipc,nk,-er
 	 endif
+	else
+	 if(dm/=0) then
+	  write(kos,8528) kbpot,be,isc,ipc,dm
+	 else
+	  write(kos,8526) kbpot,be,isc,ipc
+	 endif
+	endif
 8521   format(' &Overlap kn1=',i4,' kn2=',i4,' ic1=',i1,' ic2=',i1,
      X   ' in=',i2,:,' ia=',i1,' ib=',i3)
 8524   format('          kind=',i1,' nn=',i2,' l=',i2,' lmax=',i2,
@@ -896,6 +978,10 @@ c FRESCO NAMELISTS FOR OUTPUT:
 8525   format('          kbpot=',i2,' be=',f8.4,' isc=',i2,
      X   ' ipc=',i1,' nk=',i4,' er=',f8.4,' /')
 8526   format('    kbpot=',i2,' be=',f8.4,' isc=',i2,' ipc=',i1,' /')
+8527   format('          kbpot=',i2,' be=',f8.4,' isc=',i2,
+     X   ' ipc=',i1,' nk=',i4,' er=',f8.4,' dm=',f10.6,' /')
+8528   format('    kbpot=',i2,' be=',f8.4,' isc=',i2,' ipc=',i1,
+     X   ' dm=',f10.6,' /')
 92    if(static>0.and.il<nch.and.be>0.)goto 91
 90	continue
       lastbin  = kn2
@@ -903,13 +989,18 @@ c FRESCO NAMELISTS FOR OUTPUT:
 
 	do ic2=2,pauli+1
 	kn1=kn1+1
+	ic2o=ic2; if(trans<0.and.pauli>0) ic2o=icm
 	ic1 = 1; ini=2; kind=0; kbpot=5-ic2; isc=0; ipc=0
 	nn=nodpp(ic2,1); l=lpp(ic2); j=jpp(ic2); be=bepp(ic2)
-	write(ko1,852) kn1,ic1,ic2,ini,kind,nn,l,sn,j,
+	write(ko1,852) kn1,ic1,ic2o,ini,kind,nn,l,sn,j,
      &         kbpot,be,isc,ipc
-          write(kos,8521) kn1,kn2,ic1,ic2,ini
+          write(kos,8521) kn1,kn2,ic1,ic2o,ini
       	  write(kos,8524) kind,nn,l,0,sn,j
-          write(kos,8526) kbpot,be,isc,ipc
+	  if(dm/=0) then
+	   write(kos,8528) kbpot,be,isc,ipc,dm
+	  else
+	   write(kos,8526) kbpot,be,isc,ipc
+	  endif
       	  enddo	
 
 	inmin=1
@@ -927,13 +1018,18 @@ c FRESCO NAMELISTS FOR OUTPUT:
      &         kbpot,be,isc,ipc
           write(kos,8521) kn1,kn2,ic1,ic2,ini
       	  write(kos,8524) kind,nn,l,0,sn,j
-          write(kos,8526) kbpot,be,isc,ipc
+	  if(dm/=0) then
+	   write(kos,8528) kbpot,be,isc,ipc,dm
+	  else
+	   write(kos,8526) kbpot,be,isc,ipc
+	  endif
       	  enddo	
       	  enddo	
 
 	write(ko1,*)
    	write(kos,'('' &Overlap /   ! END OF DEFINING OVERLAPS''/)')
 	
+      if(nex1>1) then
       icto = 1; icfrom=2; kind=3
       if(iter==1.and.trans>=0) then
          icto=-icto  !	up only
@@ -974,9 +1070,14 @@ c FRESCO NAMELISTS FOR OUTPUT:
          write(ko1,*)
          write(kos,8741)
         else
+	 laste=1
+	 do ib=1,nex
+	  if(.not.iftrv(ib)) laste=ib
+	 enddo
          do 876 ib=1,nex
 	 kn=knex(ib)
-          if(ib==nex) in=-in
+          if(iftrv(ib)) go to 876
+          if(ib==laste) in=-in
    	   a=1.0
 	   if(ib==1) a=app(1)
 	   if(ib>1) a=ba(ib)
@@ -1002,6 +1103,7 @@ c FRESCO NAMELISTS FOR OUTPUT:
 882	 format('   / ')
 	endif
 
+        endif ! nex1>1 (kind3 coupling)
 C				Transfer to PP blocked states
       	icfrom=1; kind=7
       	npp = 0
@@ -1010,10 +1112,12 @@ C				Transfer to PP blocked states
         kn = lastbin
         do icto=2,pauli+1
          kn = kn+1
-      	 write(ko1,1220) icto,icfrom,kind,npp,irem,kpcore
-      	 write(kos,113) icto,icfrom,kind,npp,irem,kpcore
+         ictoo=icto; if(trans<0.and.pauli>0) ictoo=icm
+      	 write(ko1,1220) ictoo,icfrom,kind,npp,irem,kpcore
+      	 write(kos,113) ictoo,icfrom,kind,npp,irem,kpcore
 		ia = 1; in = 1; a=1.0
 		do ib=1,nex
+	    if(iftrv(ib)) cycle
    	   	write(ko1,8739) in,ib,ia,knex(ib),a
    	   	write(kos,8740) in,ib,ia,knex(ib),a
 		enddo
@@ -1038,6 +1142,19 @@ C				Transfer to allowed states
       	  write(ko1,1220) icfrom*ir,icto,kind,npp,irem,kpcore
       	  write(kos,113)  icfrom*ir,icto,kind,npp,irem,kpcore
 	 endif
+	 if(nex1<2) then
+	  write(ko1,8739) 1,1,1,knex(1),app(1)
+	  write(kos,8740) 1,1,1,knex(1),app(1)
+	 endif
+	 ib2=1
+	 do ib=1,nex
+	  if(.not.iftrv(ib)) cycle
+	  ib2=ib2+1
+	  if(bkind(ib)==3) cycle
+	  a=ba(ib)
+	  write(ko1,8739) 2,ib2,1,knex(ib),a
+	  write(kos,8740) 2,ib2,1,knex(ib),a
+	 enddo
 	 do in=inmin,2
           kn = kn+1
 	  no = no+1
@@ -1049,6 +1166,14 @@ C				Transfer to allowed states
    	 enddo
 	
 	
+      if(nex2>0.and.postprior==1) then
+       icto=icp+1; icfrom=1; kind=4
+       irem=ncoul; kpcore=reor; betar=3.0; betai=2.0
+       write(ko1,1220) icto,icfrom,kind,q,irem,kpcore,betar,betai
+       write(kos,112) icto,icfrom,kind,q,irem,kpcore,betar,betai
+       write(ko1,8739) 2,1,1,1,1.0d0
+       write(kos,8739) 2,1,1,1,1.0d0
+      endif
       write(ko1,1220) 0,pel,exl,lab,lin,lex
       write(kos,113) 0,pel,exl,lab,lin,lex
 !1121  format(' &Coupling icto=',i2,' icfrom=',i2,' kind=',i1,' /')
@@ -1096,6 +1221,10 @@ C				Transfer to allowed states
 2020    format('     hort=',f8.4,' rmort=',f10.3)
         if(ccsolver/=0) write(ko3,2034) ccsolver
 2034    format('     ccsolver=',i2)
+        if(rmsolve/=0) write(ko3,2037) rmsolve
+2037    format('     rmsolve=',i2)
+        if(nrseg/=0) write(ko3,2038) nrseg
+2038    format('     nrseg=',i3)
         if(prnono>0) write(ko3,2035) prnono
 2035    format('     prnono=',i2)
         if(prkern>0) write(ko3,2036) prkern
@@ -1161,11 +1290,12 @@ C				Transfer to allowed states
          rasym=0; accrcy=0.001; switch=0; ajswtch=0; sinjmax=0 
          jtmin=0; jtmax=0; absend=0.001; pset=0; llmax=-1; jset=0
 	 jump(:)=0; jbord(:)=0;  hort = 0.0; rmort = 0.0
-         ccsolver=0; anderson=0
+         ccsolver=0; anderson=0; rmsolve=0; nrseg=0
          prnono=0; prkern=0
          thmin=0; thmax=10; thinc=1; nfus=0
          smallchan=1d-12; smallcoup=1d-12; msolve=0
-	 cutl=0; cutr=0; cutc=0;  quasi=-1000.
+	 cutl=0; cutr=0; cutc=0;  quasi=-1000.;
+	 quasiin=-1000.; quasiout=-1000.
          ips=0; it0=0; iter=0; iblock=90; pade=0; nnu=24
      	 nrbases=0;nrbmin=0;pralpha=.false.;pcon=0
 	 meigs=0;rmatr=0.;beta=0.; complexbins=.false.

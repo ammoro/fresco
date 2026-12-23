@@ -133,6 +133,7 @@ C
 !225   FORMAT(' Using cutoff of',1P,E9.1,' times maximum of',0P,F9.2,
 !     &       ' gives NLIM =',I4,' at',F6.1,' fm.')
 	NLIM = RSP/RINTP
+	IF(NLIM.GT.NLN) NLIM = NLN  ! FORML filled only to NLN (rmatch grid); rsp>rmatch must not read beyond
         WRITE(KO,225) RSP,NLIM,(NLIM-1)*RINTP
 225   FORMAT(' Using cutoff at',F9.1,' => NLIM =',I4,' at',F6.1,' fm.')
       HFRAG = 1.0/(MR*RIN)

@@ -40,7 +40,7 @@
      x    linel,IEXCH,FUSJPI)
 	use parameters
 	use searchpar
-        use fresco1, only: jleast,bes
+        use fresco1, only: jleast,bes,rmsolve,nrseg
       	implicit none
 	integer KO,CDETR,NF,N,NCH,MINTL,ITC(MXP,MXX),ISOCEN,nbas,ITCM
 	integer I,PART(MAXCH,3),LVAL(NCH),INITL(MINTL),IF,ia,JIN,nd,
@@ -89,6 +89,7 @@
 	integer,allocatable:: ipiv(:)
 	logical,allocatable:: donell(:,:)
 	logical lagmesh
+	real*8 ETAC(MAXCH)
 	real*8 bpot(n,nch),phi3(nch),EB,
      X       rhsprob(max(1,2*abs(nbasi)))
 	complex*16 Rmat(nch,nch),Kmat(nch,nch),Smatr(nch,nch),TC,
@@ -261,10 +262,23 @@ C
      X                    ' exchange or Pauli blocking.'
 	    call ABEND(35)
 	  endif
+	  if(nrseg.gt.0.and.nl.gt.0) then
+	    write(KO,*) 'HPRMAT multi-interval (nrseg>0) does not',
+     X                    ' support nonlocal kernels (NL>0).'
+	    call ABEND(37)
+	  endif
+	  if(nrseg.gt.0.and.abs(beta).gt.0d0) then
+	    write(KO,*) 'HPRMAT multi-interval (nrseg>0) requires',
+     X                    ' ebeta=0 (natural boundary condition).'
+	    call ABEND(37)
+	  endif
+	  do c=1,nch
+	    ETAC(c) = ETA(PART(c,1),EXCIT(c,1))
+	  enddo
 	  call LAGRANGE_RMAT(NCH,N,NBAS,rmrad1,HP,LVAL,LL1,COEF,
      X         ECM(1,1),BETA,FORMF,CLIST,NCLIST,NFLIST,SYMM,
      X         MR,CHNO,NL,NLO,NLN,NLC,MLT,MLM,CUTVAL,ICUTC,
-     X         RMAT,LAGINFO)
+     X         RMSOLVE,NRSEG,ETAC,RMAT,LAGINFO)
 	  if(LAGINFO.ne.0) then
 	    if(LAGINFO.eq.5) write(KO,*)
      X         'Lagrange nonlocal kernels require equal channel meshes.'
