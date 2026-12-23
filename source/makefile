@@ -31,8 +31,15 @@ TIME = cpu_time.o
 #FLUSH = flush.o
 #FLUSH = 
  
+# HPRMAT Lagrange-mesh R-matrix linear solvers (Lei, CPC 2026, MIT licence):
+# selected at run time by rmsolve=1..6 in &FRESCO; rmsolve=0 (default) keeps
+# the legacy bundled LAPACK. Requires a blocked LAPACK/BLAS for ZGESV etc.
+OPENBLAS = -lopenblas
+F90FLAGS = -O2 -fopenmp
+
 COMMON= globx7.o frxx0.o frxx1.o frxx2.o frxx3.o frxx4.o frxx5.o frxx6.o frxx7a.o \
-        frxx7b.o frxx8.o coulfg.o frxx9.o frxx10.o frxx11.o lagrange_rmatrix.o \
+        frxx7b.o frxx8.o coulfg.o frxx9.o frxx10.o frxx11.o precision.o rmat_solvers.o \
+        rmatrix_hp.o special_functions_hp.o lagrange_rmatrix.o \
         frxx13.o frxx16.o frxx17.o lapack.o cdc.o   $(TIME) $(FLUSH)
 
 OBJ = $(COMMON) fresco.o 
@@ -44,12 +51,12 @@ install: fresco sfresco
 #	cp -fp fresco sfresco $(HOME)/bin/$(ARCH)
 
 fresco: $(OBJ)  nagstub.o
-	$(FC) $(FFLAGS) -o fresco $(OBJ) $(NAG)
+	$(FC) $(FFLAGS) -fopenmp -o fresco $(OBJ) $(NAG) $(OPENBLAS)
 
 OBJS = $(COMMON) sfresco.o minuit.o
 
 sfresco: $(OBJS)
-	$(FC) $(FFLAGS) -o sfresco $(OBJS) $(NAG)
+	$(FC) $(FFLAGS) -fopenmp -o sfresco $(OBJS) $(NAG) $(OPENBLAS)
 
 frxx0.o: globx7.o frxx0.f 
 frxx1.o: globx7.o frxx1.f usescatwf.f veffpot.f bpmfus.f
@@ -66,7 +73,15 @@ frxx10.o: globx7.o frxx10.f
 frxx11.o: globx7.o frxx11.f 
 frxx16.o: globx7.o frxx16.f 
 frxx17.o: globx7.o frxx17.f usescatwf.f
-lagrange_rmatrix.o: globx7.o lagrange_rmatrix.f
+precision.o: precision.F90
+	$(FC) $(F90FLAGS) -c precision.F90
+rmat_solvers.o: precision.o rmat_solvers.F90
+	$(FC) $(F90FLAGS) -c rmat_solvers.F90
+rmatrix_hp.o: precision.o rmat_solvers.o rmatrix_hp.F90
+	$(FC) $(F90FLAGS) -c rmatrix_hp.F90
+special_functions_hp.o: special_functions_hp.f
+	$(FC) -O2 -fopenmp -std=legacy -c special_functions_hp.f
+lagrange_rmatrix.o: globx7.o rmat_solvers.o rmatrix_hp.o lagrange_rmatrix.f
 cdc.o: globx7.o cdc.f 
 coulfg.o: globx7.o coulfg.f 
 lanecoup.o: globx7.o lanecoup.f 
