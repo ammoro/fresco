@@ -1095,6 +1095,9 @@ C     IF(.NOT.(NLPL.GT.0.AND.NL.LE.1)) GO TO 100
       COMPLEX*16 VFOLD(MAXNLN),VCORE(MAXNLN),DV0,DV1,VSUBF
       REAL*8 PLEG(MAXNNU,MAXMUL),UK(MAXNNU),GK(MAXNNU),THM(MAXNLN),
      &       WT(MAXNNU),RN(MAXNNU),RDINT(MAXNNU),RCOR(MAXNNU)
+      REAL*8 PLT(MAXMUL,MAXNNU),SUMR(MAXL1),SUMI(MAXL1),WR,WI
+      REAL*8,allocatable:: QTR(:,:),QTI(:,:)
+      INTEGER INLIST(NK),NIN,IIN
       DATA NWW,XG(4),XG(5),XG(6),WG(4),WG(5),WG(6)/3,
      1   .2386191861D0,.6612093865D0,.9324695142D0,
      2   .4679139346D0,.3607615730D0,.1713244924D0/, PI /3.14159D0/
@@ -1130,6 +1133,7 @@ C     IF(.NOT.(NLPL.GT.0.AND.NL.LE.1)) GO TO 100
       XG(N)=-XG(NN)
   1   WG(N)=WG(NN)
 C
+      allocate(QTR(MAXL1,NLO),QTI(MAXL1,NLO))
            MAXL = MAXL1 - 1
            IC3 = NNT/NW
            NNU = IC3 * NW
@@ -1152,6 +1156,14 @@ C
       NBLOCK = (MAXL1-MINL1+1 + NIBL-1) / NIBL
       DO 150 IGG=1,NG
       IF(.NOT.LTRANS(IGG)) GO TO 150
+C        The pairs of this group, found once and not at every quadrature point
+        NIN = 0
+        DO IN=1,NK
+           IF(FPT(3,IN).EQ.IGG) THEN
+              NIN = NIN + 1
+              INLIST(NIN) = IN
+           ENDIF
+        ENDDO
         IMINL1 = MINL1
          THMAX = PI
          XTI = 0.0
@@ -1197,6 +1209,11 @@ C
                WD = UK(K)  + 1D0
 15         PLEG(K,L+1) = ((2*L-1)*WD*PLEG(K,L-1+1) -(L-1)*PLEG(K,L-2+1))
      &                       / DBLE(L)
+               DO 16 K=1,NNU
+               DO 16 L1=IMINL1,IMAXL1
+16             PLT(L1,K) = PLEG(K,L1)
+               QTR(:,:) = 0.0
+               QTI(:,:) = 0.0
       VSUBF = 0.0
       DO 25 K=1,NNU
 25    VCOR(K) = 0.0
@@ -1227,6 +1244,8 @@ C
             DO 30 L1=IMINL1,IMAXL1
                IF(FFREAL) RUM(L1)      = 0.
 30             IF(.NOT.FFREAL) SUM(L1) = 0
+            SUMR(:) = 0.0
+            SUMI(:) = 0.0
             IF(RDCM.LE.0.01) GO TO 60
             DO 31 K=1,NNU
                RDINT2 =     PQR + PQ2*RDRP*UK(K)
@@ -1248,9 +1267,8 @@ C
  		   if(IC7.ne.2) VCOR(K)=FFC(RCOR(K),VCORE,NLN)
                    VCOR(K)=VCOR(K) - VSUBI
 	         endif
-               DO 38 IN=1,NK
-                   IG  = FPT(3,IN)
-                   IF(IG.NE.IGG) GO TO 38
+               DO 38 IIN=1,NIN
+                   IN  = INLIST(IIN)
                    IFT = FPT(2,IN)
                    IFP = FPT(1,IN)
 		   if(.not.cxwf) then
@@ -1286,8 +1304,11 @@ C                            Complex form factors
                  ENDIF
                 WC = WC * GK(K)
 C
+               WR = DBLE(WC)
+               WI = DIMAG(WC)
                DO 35 L1=IMINL1,IMAXL1
-               SUM(L1) = SUM(L1) + WC * PLEG(K,L1)
+               SUMR(L1) = SUMR(L1) + WR * PLT(L1,K)
+               SUMI(L1) = SUMI(L1) + WI * PLT(L1,K)
 35             CONTINUE
             ELSE
 C                        Real form factors
@@ -1309,11 +1330,16 @@ C                        Real form factors
                  ENDIF
                 WD = WD * GK(K)
                DO 36 L1=IMINL1,IMAXL1
-36             RUM(L1) = RUM(L1) + WD * PLEG(K,L1)
+36             RUM(L1) = RUM(L1) + WD * PLT(L1,K)
             ENDIF
 38      CONTINUE
 C
 50          CONTINUE
+              IF(.NOT.FFREAL) THEN
+                 DO L1=IMINL1,IMAXL1
+                 SUM(L1) = DCMPLX(SUMR(L1),SUMI(L1))
+                 ENDDO
+              ENDIF
               C2 = RDRP * RDRPM
                IF(FFREAL) THEN
                  DO 57 L1=IMINL1,IMAXL1
@@ -1329,13 +1355,19 @@ C
             JJ = IJ + M - 1
          IF(FFREAL) THEN
             DO 79 L1=IMINL1,IMAXL1
-79          QRLN(JJ,I,L1-IMINL) = QRLN(JJ,I,L1-IMINL) + RUM(L1) * WD
+79          QTR(L1,JJ) = QTR(L1,JJ) + RUM(L1) * WD
          ELSE
             DO 80 L1=IMINL1,IMAXL1
-80          QERN(JJ,I,L1-IMINL) = QERN(JJ,I,L1-IMINL) + SUM(L1) * WD
+            QTI(L1,JJ) = QTI(L1,JJ) + SUMI(L1) * WD
+80          QTR(L1,JJ) = QTR(L1,JJ) + SUMR(L1) * WD
          ENDIF
 82       CONTINUE
 85            CONTINUE
+         DO 95 L1=IMINL1,IMAXL1
+         DO 95 JJ=1,NLO
+            IF(FFREAL) QRLN(JJ,I,L1-IMINL) = QTR(L1,JJ)
+95          IF(.NOT.FFREAL) QERN(JJ,I,L1-IMINL) =
+     &                      DCMPLX(QTR(L1,JJ),QTI(L1,JJ))
 100      CONTINUE
               DO 90 L1=IMINL1,IMAXL1
               NREC = (IGG-1)*(MAXL1-MINL1+1) + L1 - MINL1  + 1 + IFL
@@ -1426,7 +1458,8 @@ C
 !     &  CLIST,NCLIST,NFLIST)
 	use parameters
 	use io
-       use fresco1, only: rela ! AMoro
+       use fresco1, only: rela,anderson ! AMoro
+	use nlfast
       IMPLICIT REAL*8(A-H,O-Z)
       COMPLEX*16 PSI(MAXN,NICH),INHOMG(MAXN,MAXCH),FORMF(MAXM,MLOC),
      &      FORMFR(NF),
@@ -1435,6 +1468,7 @@ C
      & 	    NFLIST(MAXCH,MAXCH,MCLIST),NCLIST(MAXCH,MAXCH)
       REAL*8 EPS,EXF(NLN),FNL(NLN,NLO)
       REAL*8 H(NCH)
+      LOGICAL NLFROM(NCH),NLTO(NCH)
       LOGICAL ITNL,EMPTY(MAXCH),SAME(MAXCH),SKIP(MAXCH),NREV,NFOR,SH,
      &        SIMPLE(MAXCH),FFR,FED(MAXCH),CP,LOCFIL
 !MGR & AMoro ------------------------------------------------------------
@@ -1456,6 +1490,9 @@ C
         SKIP(C) = SKIP(C) .AND. (SAME(D).OR..NOT.CP)
         FED(C) = FED(C) .OR. CP.AND..NOT.EMPTY(D)
 3     CONTINUE
+C     With Anderson mixing SRC holds the mixed source, so a channel that is
+C     skipped would keep it and look converged: recalculate all of them.
+      IF(ANDERSON.GT.0) SKIP(1:NCH) = .FALSE.
       ICH = 0
       DO 4 INL=1,NL
             IF(MOD(CHNO(INL,3),10).LE.1) GO TO 4
@@ -1533,6 +1570,21 @@ C     IF(SH) WRITE(KO,11) C,D,JF,S,IEX
 	endif
 C
       IF(.NOT.ITNL.OR.NL.EQ.0) GO TO 51
+C     All kernels at once on the coarse grid (module nlfast), unless the
+C     relativistic gamma factors are wanted or the kernels do not fit.
+      IF(NL_NEW) CALL NL_LOAD(NL,CHNO,MFNL,NCH,NLN,NLO)
+      IF(NL_READY.AND..NOT.(rela.eq.'na'.or.rela.eq.'n0'.or.
+     &    rela.eq.'3d'.or.rela.eq.'30'.or.rela.eq.'og'.or.
+     &    rela.eq.'c')) THEN
+         DO C=1,NCH
+            NLFROM(C)=.NOT.EMPTY(C).AND.C.LE.NICH
+            NLTO(C)=.NOT.SKIP(C)
+         ENDDO
+         CALL NL_APPLY((/2,12/),2,-1,-1,.FALSE.,1D0,PSI,INHOMG,MAXN,N,
+     &        NCH,H,LVAL,NLFROM,NLTO,MAX(CUTOFF,ICUTC),MR,MLM,MLT,NLC,
+     &        NLO)
+         GO TO 51
+      ENDIF
       HI = 1.0 / DBLE(MR)
        REWIND 12
       DO 50 INL=1,NL
@@ -1672,7 +1724,10 @@ C        IF(SH.AND.FFR) CALL DISPLY(FNL,NLL,NLO,NLN,SCALE)
      &   NPRIOR,INHOMG,COEF,SIMPLE,FORMF,FORMFR,LOCFIL,ECMR,LVAL)
 	use parameters
 	use io
+	use nlfast
       IMPLICIT REAL*8(A-H,O-Z)
+      COMPLEX*16,ALLOCATABLE:: PHALL(:,:)
+      LOGICAL NLFROM(NCH),NLTO(NCH),SEEN(NCH)
       COMPLEX*16 W(MAXN,MAXCH),PHI(N,2),INHOMG(N),S,ENS,FNC(NLN,NLO),
      &          ECF(NLN),FORMF(MAXM,NF),CI,PH,CLIST(MAXCH,MAXCH,MCLIST),
      & 		FORMFR(NF)
@@ -1693,6 +1748,40 @@ C
       SIMPLE(C) = .TRUE.
 10    EMPTY(C) = .FALSE.
       IF(NL.EQ.0) GO TO 51
+      IF(NL_NEW) CALL NL_LOAD(NL,CHNO,MFNL,NCH,NLN,NLO)
+      IF(NL_READY) THEN
+C        Same tests as in the loop below, then all kernels at once
+         ALLOCATE(PHALL(MAXN,NCH))
+         PHALL(:,:) = 0.0
+         SEEN(:) = .FALSE.
+         JJ = N/10
+         DO INL=1,NL
+            IF(MOD(CHNO(INL,3),10).EQ.2) CYCLE
+            D = ABS(CHNO(INL,1))
+            C = CHNO(INL,2)
+            IF(.NOT.EMPTY(C) .AND. CHNO(INL,3).NE.1-IC7) THEN
+               SIMPLE(D) = .FALSE.
+               IF(.NOT.SEEN(C)) READ(8,REC=LB+C) PHALL(1:N,C)
+               SEEN(C) = .TRUE.
+               EMPTY(C) = ALL(ABS(DBLE(PHALL(1:N:JJ,C)))
+     &                       +ABS(DIMAG(PHALL(1:N:JJ,C))).LE.EPS)
+            ENDIF
+            IF(.NOT.EMPTY(D) .AND. CHNO(INL,3).NE.IC7 .AND.
+     &         CHNO(INL,1).GT.0) THEN
+               SIMPLE(C) = .FALSE.
+               IF(.NOT.SEEN(D)) READ(8,REC=LB+D) PHALL(1:N,D)
+               SEEN(D) = .TRUE.
+               EMPTY(D) = ALL(ABS(DBLE(PHALL(1:N:JJ,D)))
+     &                       +ABS(DIMAG(PHALL(1:N:JJ,D))).LE.EPS)
+            ENDIF
+         ENDDO
+         NLFROM(:) = SEEN(:).AND..NOT.EMPTY(1:NCH)
+         NLTO(:) = .TRUE.
+         CALL NL_APPLY((/0,1,10,11/),4,1-IC7,IC7,.TRUE.,-1D0,PHALL,W,
+     &        MAXN,N,NCH,H,LVAL,NLFROM,NLTO,CUTOFF,MR,MLM,MLT,NLC,NLO)
+         DEALLOCATE(PHALL)
+         GO TO 51
+      ENDIF
       REWIND 12
       DO 50 INL=1,NL
          FFR = CHNO(INL,3).LT.10
@@ -1801,6 +1890,7 @@ C56    FORMAT('0RENO',I3,' : empty channels were      ',   40L2)
 C		Mistake in original theory:
 C	   	Should be previous PHI, not current W
          READ(8,REC=C) (PHI(I,1),I=1,N)
+         IF(NOLAG) PHI(1:N,1) = W(1:N,C)
       INHOMG(:) = 0.0
       IMIN = 1+ CUTOFF + 3 + MR
       IMAX = N - 5 - 3        - MR
@@ -2746,7 +2836,7 @@ C     Persistent cache for homogeneous operators across REPEAT passes
       CI=(0.0D0,1.0D0)
       ONEC=(1.0D0,0.0D0)
       RAD=45.0D0/ATAN(1.0D0)
-      MAX_CACHE_BYTES=536870912.0D0
+      MAX_CACHE_BYTES=8.0D9
 
       NSTEP=M-1
       NODD=(NSTEP+1)/2
@@ -3436,7 +3526,7 @@ C        Reuse homogeneous operators from first pass (REPEAT = .TRUE.).
                B(J)=B(J)/RQR(J,J)
             ENDDO
             COEFN=SUM(ABS(B(1:NCOLS)))
-            IF(COEFN.LE.10.D0) THEN
+            IF(COEFN.LE.1.D4) THEN
                DO C=1,NCH
                   DO I=1,N
                      SRC(I,C)=GHIST(I,C,DEPTH+1)

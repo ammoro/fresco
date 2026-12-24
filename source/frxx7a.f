@@ -39,6 +39,10 @@ C
 !$      use omp_lib
       IMPLICIT REAL*8(A-H,O-Z)
       COMPLEX*16,ALLOCATABLE:: QERN(:,:,:)
+      REAL*8 PLT(KQ1,NNU),QTR(KQ1),QTI(KQ1),VSR,VSI
+      REAL*8,ALLOCATABLE:: QALR(:,:,:),QALI(:,:,:),VJ(:,:),FJ(:,:)
+      INTEGER,ALLOCATABLE:: IKL(:)
+      LOGICAL ATONCE
       REAL*8 FORML(MAXNLR,MSP),PCOUP(NK1)
       REAL*8 BE(MSP,1),EMID(MSP),JEX(6,MXP,MXX)
       COMPLEX*16 FORMC(MAXNLC,MSP),STRENC(NK),MEK!,STRENK(NK1)
@@ -107,6 +111,8 @@ C
                WD = UK(K)
 15         PLEG(K,L+1) = ((2*L-1)*WD*PLEG(K,L-1+1) -(L-1)*PLEG(K,L-2+1))
      &                       / DBLE(L)
+      PLT(:,:) = 0.0
+      PLT(:,1:NNT) = TRANSPOSE(PLEG(1:NNT,:))
       FMAX = 0.0
       DO 20 I=1,NLN
       VFRAG(I,:) = 0.0
@@ -247,6 +253,12 @@ C
 	write(6,*) ' FF to max ',(NN-1)*H
 !***********************************************************************
 
+C     Central potentials and real bins: keep the multipoles for all R1 and
+C     do the integral over R1 for all pairs of bins as a matrix product.
+      ATONCE = .NOT.sumkql .AND. .NOT.cxwf .AND. MSOQL.EQ.0
+      NI = (NN-1)/MR + 1
+      IF(ATONCE) ALLOCATE(QALR(NI,NLIM,KQ1),QALI(NI,NLIM,KQ1))
+
       DO 270 J=1,NLIM
          R1 = (J-1) / RIN
 
@@ -264,6 +276,8 @@ C          IF(RR.GE.(NLN-1)*RINTP - R1 * MAX(ABS(B),ABS(Q)))  GO TO 250
                R22  =     ABR + AB2*RRR*UK(K)
                RCR(K) = SQRT(ABS(RCR2)) * SINRC
 231            R2(K) = SQRT(ABS(R22)) * SINRF
+               QTR(:) = 0.0
+               QTI(:) = 0.0
                DO 240 K=1,NNT
                    VF = FFCI(R2(K),VFRAG,NLN,0)
                    VC = FFCI(RCR(K),VCORE,NLN,0)
@@ -288,12 +302,25 @@ C          IF(RR.GE.(NLN-1)*RINTP - R1 * MAX(ABS(B),ABS(Q)))  GO TO 250
                   enddo
                   enddo
 !               IF(LISTCC.EQ.9) VS(0) = WT(K)
-	    DO 236 KSO=0,MSOQL
+            VSR = DBLE(VS(0))
+            VSI = DIMAG(VS(0))
+            DO L1=KQ1M,KQ1
+             QTR(L1) = QTR(L1) + VSR * PLT(L1,K)
+             QTI(L1) = QTI(L1) + VSI * PLT(L1,K)
+            ENDDO
+            DO 236 KSO=1,MSOQL
             DO 236 L1=KQ1M,KQ1
              QERN(I,L1,KSO)=QERN(I,L1,KSO) + VS(KSO) * PLEG(K,L1)
 236         CONTINUE
 240        CONTINUE
+         QERN(I,KQ1M:KQ1,0) = DCMPLX(QTR(KQ1M:KQ1),QTI(KQ1M:KQ1))
 250     CONTINUE
+
+      IF(ATONCE) THEN
+         QALR(:,J,:) = DBLE(QERN(1:NN:MR,:,0))
+         QALI(:,J,:) = DIMAG(QERN(1:NN:MR,:,0))
+         GO TO 270
+      ENDIF
 
       if(.not.sumkql)then
 
@@ -342,6 +369,43 @@ C          IF(RR.GE.(NLN-1)*RINTP - R1 * MAX(ABS(B),ABS(Q)))  GO TO 250
       endif !sumkql
 
 270   CONTINUE ! J
+
+      IF(ATONCE) THEN
+         ALLOCATE(IKL(NK))
+         DO L1=KQ1M,KQ1
+            NIK = 0
+            DO IK=1,NK
+               IF(FPT(3,IK)+1.EQ.L1 .AND. FPT(4,IK).EQ.0 .AND.
+     &            FPT(5,IK).EQ.0 .AND. FPT(6,IK).EQ.0) THEN
+                  NIK = NIK + 1
+                  IKL(NIK) = IK
+               ENDIF
+            ENDDO
+            IF(NIK.EQ.0) CYCLE
+            ALLOCATE(VJ(NLIM,NIK),FJ(NI,NIK))
+            DO M=1,NIK
+               KNT = FPT(1,IKL(M))
+               KNF = FPT(2,IKL(M))
+               DO J=1,NLIM
+                  R1 = (J-1) / RIN
+                  VJ(J,M) = 0.5 * R1 ** (QNF(9,KNT)+1 + QNF(9,KNF)+1)
+     &               * RINTP * FORML(J,KNT) * FORML(J,KNF)
+     &               * SQRT(2.0 * (L1-1) + 1.0)
+               ENDDO
+            ENDDO
+            FJ = MATMUL(QALR(:,:,L1),VJ)
+            DO M=1,NIK
+               FORMF(1:NN:MR,LOCF+IKL(M)) = FJ(:,M)
+            ENDDO
+            FJ = MATMUL(QALI(:,:,L1),VJ)
+            DO M=1,NIK
+               FORMF(1:NN:MR,LOCF+IKL(M)) = FORMF(1:NN:MR,LOCF+IKL(M))
+     &                                    + (0D0,1D0)*FJ(:,M)
+            ENDDO
+            DEALLOCATE(VJ,FJ)
+         ENDDO
+         DEALLOCATE(QALR,QALI,IKL)
+      ENDIF
 	timeformf = 0.
 !$     timeformf = OMP_GET_WTIME()-timeformf0
        if(timeformf>0.) WRITE(KO,*) 'FORMFACTORS ALL DONE at ',timeformf
@@ -351,13 +415,13 @@ C          IF(RR.GE.(NLN-1)*RINTP - R1 * MAX(ABS(B),ABS(Q)))  GO TO 250
       DEALLOCATE(QERN)
 !***********************************************************************
 
+      DO 90 IK=1,NK
+         L1 = LOCF + IK
       DO 90 I=1,NN
          IF(MOD(I-1,MR).EQ.0) GO TO 90
          RR = (I-1)
          CALL SPLINT(RR/MR,NLL,II,M,AI)
          DO 80 J=1,M
-         DO 80 IK=1,NK
-           L1 = LOCF + IK
 80       FORMF(I,L1) = FORMF(I,L1) + AI(J) * FORMF((II+J-2)*MR+1,L1)
 90    CONTINUE
       IF(KPCORE.ge.10) THEN

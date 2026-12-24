@@ -37,7 +37,7 @@ TIME = cpu_time.o
 OPENBLAS = -lopenblas
 F90FLAGS = -O2 -fopenmp
 
-COMMON= globx7.o frxx0.o frxx1.o frxx2.o frxx3.o frxx4.o frxx5.o frxx6.o frxx7a.o \
+COMMON= globx7.o nlfast.o frxx0.o frxx1.o frxx2.o frxx3.o frxx4.o frxx5.o frxx6.o frxx7a.o \
         frxx7b.o frxx8.o coulfg.o frxx9.o frxx10.o frxx11.o precision.o rmat_solvers.o \
         rmatrix_hp.o special_functions_hp.o lagrange_rmatrix.o \
         frxx13.o frxx16.o frxx17.o lapack.o cdc.o   $(TIME) $(FLUSH)
@@ -59,9 +59,9 @@ sfresco: $(OBJS)
 	$(FC) $(FFLAGS) -fopenmp -o sfresco $(OBJS) $(NAG) $(OPENBLAS)
 
 frxx0.o: globx7.o frxx0.f 
-frxx1.o: globx7.o frxx1.f usescatwf.f veffpot.f bpmfus.f
+frxx1.o: globx7.o nlfast.o frxx1.f usescatwf.f veffpot.f bpmfus.f
 frxx2.o: globx7.o frxx2.f 
-frxx3.o: globx7.o frxx3.f 
+frxx3.o: globx7.o nlfast.o frxx3.f 
 frxx4.o: globx7.o frxx4.f 
 frxx5.o: globx7.o frxx5.f 
 frxx6.o: globx7.o frxx6.f 
@@ -87,6 +87,9 @@ coulfg.o: globx7.o coulfg.f
 lanecoup.o: globx7.o lanecoup.f 
 sfresco.o: globx7.o sfresco.f 
 fresco.o: globx7.o fresco.f 
+
+nlfast.o: nlfast.f90
+	$(FC) $(FORM) -c $(FFLAGS) nlfast.f90
 
 .f.o:	globx7.o
 	$(FC) $(FORM) -c $(FFLAGS)  $<

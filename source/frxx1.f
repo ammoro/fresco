@@ -66,6 +66,7 @@ C    -----------------------------
 
 ****fr*********************************************************
       subroutine fr
+	use nlfast, only: nl_new,nolag
 	use parameters
 	use factorials
 	use drier
@@ -1459,6 +1460,7 @@ C
 C    COUPLING COEFFICIENTS BETWEEN PAIRS OF PARTIAL WAVES
 C    ---------------------------------------------------
       if(OPEN12) REWIND 12
+      NL_NEW = .TRUE.
       IF(REW14) REWIND 14
       DO 290 CP=1,NCP
             IF(.NOT.COUPLE(CP).OR.JTOTAL.GT.JMAX(CP)) GO TO 290
@@ -1690,10 +1692,11 @@ C    SOLVING THE SET OF COUPLED CHANNELS FOR EACH INCOMING CHANNEL
 C    -------------------------------------------------------------
       REPEAT = .FALSE.
 	SKIP(:,1) = .false.
-      IF(ANDERSON.LT.0.OR.ANDERSON.GT.8) THEN
-         WRITE(KO,*) 'ANDERSON must be between 0 and 8: ',ANDERSON
+      IF(ANDERSON.LT.0.OR.ANDERSON.GT.40) THEN
+         WRITE(KO,*) 'ANDERSON must be between 0 and 40: ',ANDERSON
          CALL ABEND(33)
       ENDIF
+      NOLAG = ANDERSON.GT.0
       IF(ANDERSON.GT.0.AND.CCSOLVER.NE.2) THEN
          WRITE(KO,*) 'ANDERSON acceleration requires CCSOLVER=2.'
          CALL ABEND(34)
@@ -1901,6 +1904,14 @@ C            READ IN INITIAL WFS, if requested
        endif    ! ITNL==1
        ENDIF    ! INITWF/=0
 
+C     Anderson mixing needs the new source to be a function of the old one
+C     alone, so the nonorthogonality terms act on the present wave
+C     functions, not on those of the last iteration (still in file 8).
+      IF(NPOST.AND.NOLAG.AND.ITNL.LT.NSOLI.AND.ITNL.GT.1) THEN
+         DO C=1,NICH
+            write(8,rec=C) PSI(1:N,C)
+         ENDDO
+      ENDIF
       IF(NPOST.AND.ITNL.LT.NSOLI.AND.ITNL.GT.1)
      X    CALL RENO(PSI,PHI,N,ECM(1,3),NCH,CUTOFF,NLN,NLO,MR,MLM,0,
      X         NF,  0,NL,EMPTY,MLT,NLC,SMATL,CLIST,NCLIST,NFLIST,CHNO,

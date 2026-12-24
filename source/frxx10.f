@@ -173,12 +173,16 @@ C
       INTEGER FPT(6,NK),QNF(19,MSP),CUTOFF,NM(MAXQRN,KNL),CHNO(MFNL,6),
      X        CP,LVAL(NCH),KLJ(NLM),KLNEW(NLM)
       COMPLEX*16 VCOR(MAXNNU),VSUBI,DV,FFC,SUMT,FNC(NLL,NLO,KNL),
-     X          VFOLD(MAXNLN),VCORE(MAXNLN),SUM(NNT,KNL),WC(MAXNNU),
+     X          VFOLD(MAXNLN),VCORE(MAXNLN),WC(MAXNNU),
      X          FORMC(MAXNLC,MSP),VSC(MAXNLC,MSP),WF1C,WF2C,VC,FFC4
       LOGICAL FFREAL,C1FR,NONO,LTRANS(NK),REP,cxwf
       REAL*8 FNL(NLL,NLO,KNL),NLOC(NLM),VR,WF2,WF1,FFR,FFR4,RCOR2,S,T,
      X       VSP(MAXNLN,MSP),FORML(MAXNLN,MSP),
-     X       RUM(NNT,KNL),WD(MAXNNU),CG(MAXNNU)
+     X       WD(MAXNNU),CG(MAXNNU),SR,SI
+      REAL*8 WCR(MAXNNU),WCI(MAXNNU),STR(KNL),STI(KNL)
+      REAL*8,allocatable:: ANG(:,:)
+      INTEGER,allocatable:: LSTIL(:),LSTCL(:),KEY(:,:)
+      INTEGER INF1(NK+1)
       REAL*8 UK(MAXNNU),GK(MAXNNU),COST(MAXNNU),COSF(MAXNNU),
      &       WT(MAXNNU),R1(MAXNNU),R2(MAXNNU),RCOR(MAXNNU)
       DATA NWW,XG(4),XG(5),XG(6),WG(4),WG(5),WG(6)/3,
@@ -265,6 +269,52 @@ C 21    FORMAT(1X, 9F8.4)
           IF(FFREAL)      FNL(I,JJ,IL) = 0.0
           IF(.NOT.FFREAL) FNC(I,JJ,IL) = 0.0
 5       CONTINUE
+C
+C     The angular factor of a pair of states INF in a kernel IL (the sum
+C     over M below) depends on LT, LN, LNP and the coefficients MCG only.
+C     It is the same for all bins of one partial wave, so list the
+C     different ones here (KEY) and evaluate each once per R-to, R-from.
+      N = 0
+      DO 6 INF=1,NK
+      IN = FPT(3,INF)
+      IF(LTRANS(IN)) GO TO 6
+      N = N + COUNT(NM(IN,1:KNL).GT.0 .AND. CHNO(NL0+1:NL0+KNL,6).NE.0)
+6     CONTINUE
+      allocate(LSTIL(N),LSTCL(N),KEY(5,N))
+      NLST = 0
+      NCLS = 0
+      DO 7 INF=1,NK
+         INF1(INF) = NLST + 1
+         IN = FPT(3,INF)
+         IF(LTRANS(IN)) GO TO 7
+         LNP= QNF(9,FPT(1,INF))
+         LN = QNF(9,FPT(2,INF))
+         IF(.NOT.C1FR) THEN
+            LNP= QNF(9,FPT(2,INF))
+            LN = QNF(9,FPT(1,INF))
+         ENDIF
+         DO IL=1,KNL
+            IF(CHNO(IL+NL0,6).EQ.0 .OR. NM(IN,IL).LE.0) CYCLE
+            KLT = MOD(LVAL(IABS(CHNO(IL+NL0,1))),LRANG1)+1
+            DO IC=1,NCLS
+               IF(KEY(1,IC).NE.KLT .OR. KEY(2,IC).NE.LN .OR.
+     X            KEY(3,IC).NE.LNP) CYCLE
+               IM = NM(IN,IL)
+               IF(NM(KEY(4,IC),KEY(5,IC)).NE.IM) CYCLE
+               IF(ALL(MCG(:,1:IM,IN,IL).EQ.
+     X                MCG(:,1:IM,KEY(4,IC),KEY(5,IC)))) EXIT
+            ENDDO
+            IF(IC.GT.NCLS) THEN
+               NCLS = IC
+               KEY(:,IC) = (/ KLT,LN,LNP,IN,IL /)
+            ENDIF
+            NLST = NLST + 1
+            LSTIL(NLST) = IL
+            LSTCL(NLST) = IC
+         ENDDO
+7     CONTINUE
+      INF1(NK+1) = NLST + 1
+      allocate(ANG(NNT,NCLS))
 C------------------------------------------START R-TO LOOP
         REP = .FALSE.
         XTI = 0.0
@@ -340,11 +390,8 @@ C------------------------------------------START R-FROM LOOP
             RFRT = RF*RT
 C           NNJ = KLNEW(J)   (this shortcut gives inaccurate results!)
             NNJ = NNU
-               DO 30 IL=1,KNL
-               DO 30 K=1,NNJ
-                IF(FFREAL)      RUM(K,IL) = 0.0
-                IF(.NOT.FFREAL) SUM(K,IL) = 0.0
-  30            CONTINUE
+            STR(:) = 0.0
+            STI(:) = 0.0
             DO 31 K=1,NNJ
                R1SQ  =  PQRS + PQ2*RFRT*UK(K)
                R2SQ  =  ABRS + AB2*RFRT*UK(K)
@@ -359,6 +406,28 @@ C Find Plm coefficients for 0<l<MXLN, 0 <M< MXLN(P),  COS(T/F),K=1,NNJ
 C      results in ALN(K,M+1,KL),   RCOR temporary storage.
          CALL PLMV(COST,NNJ,MXLN, MXMV, NNT,MXMV1, MXLN1, ALN, KL, RCOR)
          CALL PLMV(COSF,NNJ,MXLNP,MXMVP,NNT,MXMVP1,MXLNP1,ALNP,KLP,RCOR)
+C
+C      Angular factors: ANG(K,IC) = sum over M
+         DO IC=1,NCLS
+            KLT = KEY(1,IC)
+            LN  = KEY(2,IC)
+            LNP = KEY(3,IC)
+            IN  = KEY(4,IC)
+            IL  = KEY(5,IC)
+            CG(1:NNJ) = 0.0
+            DO IM=1,NM(IN,IL)
+               MV  = NINT(MCG(1,IM,IN,IL))
+               MVP = NINT(MCG(2,IM,IN,IL))
+               MM = MVP - MV
+               DO K=1,NNJ
+               CG(K) = CG(K) + MCG(3,IM,IN,IL)
+     X                * ALT(K,IABS(MM)+1,KLT)
+     X                * ALN(K,IABS(MV)+1,LN+1)
+     X                * ALNP(K,IABS(MVP)+1,LNP+1)
+               ENDDO
+            ENDDO
+            ANG(1:NNJ,IC) = CG(1:NNJ) * GK(1:NNJ)
+         ENDDO
 C
            IF(IREM.NE.0) THEN
             IF(IC7.EQ.1.AND..NOT.FFREAL) VSUBI= FFC(RF*HIRS,VFOLD,NLN)
@@ -426,28 +495,24 @@ C                        Real form factors
              KLIM = MAX(KLIM,KLJ(J))
  40        CONTINUE
 C
-           DO 49 IL=1,KNL
-              IF(CHNO(IL+NL0,6).EQ.0) GO TO 49
-              LT = LVAL(IABS(CHNO(IL+NL0,1)))
-              KLT =MOD(LT,LRANG1)+1
-               DO 48 IM=1,NM(IN,IL)
-                  MV  = NINT(MCG(1,IM,IN,IL))
-                  MVP = NINT(MCG(2,IM,IN,IL))
-                  MM = MVP - MV
-               DO 43 K=1,NNJ
- 43            CG(K) =  GK(K) * MCG(3,IM,IN,IL)
-     X                * ALT(K,IABS(MM)+1,KLT)
-     X                * ALN(K,IABS(MV)+1,LN+1)
-     X                * ALNP(K,IABS(MVP)+1,LNP+1)
-               IF(FFREAL) THEN
-                 DO 45 K=1,NNJ
- 45              RUM(K,IL) = RUM(K,IL) + WD(K) * CG(K)
-               ELSE
-                 DO 46 K=1,NNJ
- 46              SUM(K,IL) = SUM(K,IL) + WC(K) * CG(K)
-               ENDIF
- 48            CONTINUE
- 49            CONTINUE
+           IF(FFREAL) THEN
+              WCR(1:NNJ) = WD(1:NNJ)
+              WCI(1:NNJ) = 0.0
+           ELSE
+              WCR(1:NNJ) = DBLE(WC(1:NNJ))
+              WCI(1:NNJ) = DIMAG(WC(1:NNJ))
+           ENDIF
+           DO 49 II=INF1(INF),INF1(INF+1)-1
+              IL = LSTIL(II)
+              IC = LSTCL(II)
+              SR = 0.0
+              SI = 0.0
+              DO 46 K=1,NNJ
+              SR = SR + WCR(K) * ANG(K,IC)
+ 46           SI = SI + WCI(K) * ANG(K,IC)
+              STR(IL) = STR(IL) + SR
+              STI(IL) = STI(IL) + SI
+ 49        CONTINUE
 C
  50    CONTINUE
        C2 = RFRT * RFRTM
@@ -457,14 +522,10 @@ C
        DO 80 IL=1,KNL
               IF(CHNO(IL+NL0,6).EQ.0) GO TO 80
                IF(FFREAL) THEN
-                  RUMT = 0.0
-                  DO 55 K=1,NNJ
- 55               RUMT = RUMT + RUM(K,IL)
+                  RUMT = STR(IL)
                   NLOC(J)=NLOC(J) + RUMT**2 * C2
                ELSE
-                  SUMT = 0.0
-                  DO 58 K=1,NNJ
- 58               SUMT = SUMT + SUM(K,IL)
+                  SUMT = DCMPLX(STR(IL),STI(IL))
                   NLOC(J)=NLOC(J) + ABS(SUMT)**2 * C2
                ENDIF
         DO 70 M=1,NP
